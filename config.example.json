@@ -1,0 +1,24 @@
+{
+  "_comment": "Example settings for injscan. Keys starting with _ are comments. Every exemption below is empty, which is also the built-in default; fill one only when you know why. See docs/DESIGN.md.",
+
+  "project_roots": ["~"],
+  "project_max_depth": 6,
+  "prune_dirs": [".git", "node_modules", "__pycache__", "site-packages", ".venv", "venv"],
+  "prune_paths": ["~/Library", "~/.Trash", "~/.cache", "~/Pictures", "~/Music", "~/Movies", "~/.npm", "~/.cargo",
+                  "~/.rustup", "~/.gradle", "~/.m2", "~/.nvm", "~/.pyenv", "~/go/pkg"],
+  "max_walk_entries": 200000,
+
+  "max_file_bytes": 5000000,
+  "max_scan_chars": 16000000,
+
+  "escalation_window_minutes": 60,
+  "own_addresses": [],
+
+  "_exemptions": "All off. local_tools: exact tool names whose results are never scanned; a name with * such as mcp__notes__* covers every tool of one connector. ignore_session_cwds: sessions that ran under these folders are not content-scanned and their actions are only notices. skip_scan_paths: glob patterns (as shown in reports, e.g. ~/.claude/skills/generated-docs/*) tracked but not scanned. agent_file_ignore_rules and disabled_rules take rule ids from 'python3 -m injscan rules'. skip_attachment_types: transcript attachment types not scanned.",
+  "local_tools": [],
+  "ignore_session_cwds": [],
+  "skip_scan_paths": [],
+  "agent_file_ignore_rules": [],
+  "disabled_rules": [],
+  "skip_attachment_types": []
+}
