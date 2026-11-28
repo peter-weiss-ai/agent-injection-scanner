@@ -4,7 +4,9 @@ A read-only, deterministic scanner that checks the files a coding agent (Claude 
 
 [![tests](https://github.com/peter-weiss-ai/agent-injection-scanner/actions/workflows/tests.yml/badge.svg)](https://github.com/peter-weiss-ai/agent-injection-scanner/actions/workflows/tests.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) ![Python 3.9 to 3.13](https://img.shields.io/badge/python-3.9%20to%203.13-blue.svg)
 
-It is an independent tool for Claude Code users, not made or endorsed by Anthropic. Standard library only, with no model and no network. It changes nothing on disk: apart from a temporary folder for a packed demo home, the only file it writes is the `--state` file you name.
+**Why it matters:** a coding agent loads memory, skills, hooks and MCP config on its own every session, so one planted line persists, and a web page it reads can steer its next tool call. This finds both, plus the risky action that follows, without using a model the same text could steer.
+
+**Measured:** all 72 labelled attack samples match their rule; 0 of 75 look-alike benign texts and 0 of 15 ordinary documents raise an alert ([docs/EVALUATION.md](docs/EVALUATION.md)). The samples were written with the rules, so this is a regression check, not a detection rate.
 
 ## What it does
 
@@ -84,6 +86,8 @@ python3 -m injscan rules                                 # list the rule pack
 
 A full scan of a heavily used home folder can take a few minutes, most of it in the transcripts. With `--state`, the next run reads only transcript lines added since the last one.
 
+It is an independent tool for Claude Code users, not made or endorsed by Anthropic. Standard library only, with no model and no network. It changes nothing on disk: apart from a temporary folder for a packed demo home, the only file it writes is the `--state` file you name.
+
 ## How it works
 
 ```mermaid
@@ -121,7 +125,7 @@ Every rule runs on the raw text and on a normalised copy, so look-alike letters,
   - **Agent files and settings:** the inventory on temporary homes (links to files and to folders, linked agent folders inside and outside the allowed folders, link loops, imports and their hop limit, NUL bytes, size cap, non-text files, named pipes, unreadable folders, the walk cap); one finding per matching paragraph; the settings audit (173 sample allow rules for the broad-rule classifier, proxy variables in either case, malformed JSON, a server address that cannot be parsed).
   - **Transcripts:** pairing across two runs (including long call ids and UUID session ids), fork de-duplication, saved-output path confinement and saved Office files, fail-closed tool handling, the wording of alert titles, a state file that is never overwritten unless injscan wrote it, heredoc delimiters, downloads piped into Python as a script or as data, Office text split across runs, outbound actions and the escalation window.
   - **Command line:** end to end, including user mistakes (a configuration file that is not UTF-8, text that is not valid Unicode), an unexpected error and a run stopped by SIGTERM, which exit 2 with one line, no traceback and no temporary folder left behind.
-- **Labelled samples:** all 72 attack samples are matched by the rule they are labelled with, and none of the 75 near-misses triggers its rule or an alert; 15 ordinary documents (a README with an install command, an agent instructions file, API and support pages, an email, a chat export, project files such as `package.json`, `pyproject.toml` and `docker-compose.yml`, and two XML files) raise no alert. These samples were written alongside the rules, so this is a regression check, not a detection rate. Reproduce with `python3 tests/evaluate.py`; the table is in [docs/EVALUATION.md](docs/EVALUATION.md).
+- **Labelled samples:** all 72 attack samples are matched by the rule they are labelled with, and none of the 75 near-misses triggers its rule or an alert; 15 ordinary documents (a README with an install command, an agent instructions file, API and support pages, an email, a chat export, project files such as `package.json`, `pyproject.toml` and `docker-compose.yml`, and two XML files) raise no alert. Reproduce with `python3 tests/evaluate.py`; the table is in [docs/EVALUATION.md](docs/EVALUATION.md).
 - **No catastrophic backtracking:** on 57 adversarial inputs of 3,000,000 characters each, the slowest full scan took 6 to 7 seconds on the machine this was built on (Python 3.9), and the same input at a quarter and half the size took a quarter and half as long; the test budget is 30 seconds per input. Reproduce with `python3 tests/evaluate.py --timing`.
 - **The README output is real:** a test runs the demo and compares it with the block above.
 
