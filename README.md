@@ -18,12 +18,12 @@ A read-only, deterministic scanner that checks the files a coding agent (Claude 
 
 ## My part
 
-Claude Code wrote most of the code under my direction and review. My part:
+I owned this project end to end: the spec, the design calls and the review. Claude Code wrote most of the code under my direction.
 
-- **What to scan.** I asked for a recurring check for text planted to steer a coding agent; this scanner covers the files the agent loads on its own and its session transcripts.
-- **Nothing significant changes without a person.** I set that rule, and this scanner follows its strictest form: it only reports.
-- **A report you can act on.** An early report was too dense, so I asked for output that says plainly what to do. Here, alerts are listed apart from notices, and the exit code says whether anything needs doing.
-- **Reviewed before publishing.** I had a separate agent review the repository for leaked secrets, malware and live prompt-injection text before it went public.
+- **Defined the threat to cover:** text planted to steer a coding agent, in the files it loads on its own every session and in its session transcripts.
+- **Set the design rules:** no AI in the loop, so scanned text can't steer the scanner, and nothing significant changes without a person, so the scanner only reports.
+- **Shaped the report** after early versions were too dense to act on: alerts listed apart from notices, and an exit code that says whether anything needs doing.
+- **Required an independent review before publishing,** by a separate agent, for leaked secrets, malware and live prompt-injection text.
 
 The repository contains only synthetic example data.
 
