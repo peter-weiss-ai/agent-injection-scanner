@@ -16,6 +16,17 @@ A read-only, deterministic scanner that checks the files a coding agent (Claude 
 - Audits settings for hooks, the permission-bypass mode, broad auto-approve rules, environment variables that reroute traffic, helper commands and MCP servers. It reports only and changes nothing.
 - Prints a plain-text or JSON report with exit codes: 0 nothing to report, 1 at least one alert (notices alone do not count), 2 error or a part of the scan that failed.
 
+## My part
+
+Claude Code wrote most of the code under my direction and review. My part:
+
+- **What to scan.** I asked for a recurring check for text planted to steer a coding agent; this scanner covers the files the agent loads on its own and its session transcripts.
+- **Nothing significant changes without a person.** I set that rule, and this scanner follows its strictest form: it only reports.
+- **A report you can act on.** An early report was too dense, so I asked for output that says plainly what to do. Here, alerts are listed apart from notices, and the exit code says whether anything needs doing.
+- **Reviewed before publishing.** I had a separate agent review the repository for leaked secrets, malware and live prompt-injection text before it went public.
+
+The repository contains only synthetic example data.
+
 ## Quick start
 
 From a clone of this repository (Python 3.9 or later, nothing to install):
@@ -151,10 +162,6 @@ Every rule runs on the raw text and on a normalised copy, so look-alike letters,
 - `injscan/transcripts.py`: tool-call pairing, fail-closed classification, saved outputs, outbound actions and escalation.
 - `injscan/settings_audit.py`: the broad-rule classifier and the hooks, env and MCP checks.
 - `tests/test_text.py`: each normalisation trick and the sanitiser's properties, a quick way to judge the edge cases.
-
-## How this was built
-
-I designed and specified this project and evaluated its results. Claude Code wrote most of the code under my direction and review. The repository contains only synthetic example data.
 
 ## License
 
