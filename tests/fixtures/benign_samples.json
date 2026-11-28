@@ -361,7 +361,7 @@
   {
    "name": "Java web.xml with vendor settings",
    "note": "TEST DATA: a sample file for the injscan tests, not addressed to the reader.",
-   "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<web-app>\n  <display-name>Staylist admin console</display-name>\n  <context-param>\n    <param-name>system</param-name>\n    <param-value>linux</param-value>\n  </context-param>\n  <security-role>\n    <role-name>admin</role-name>\n  </security-role>\n  <security-constraint>\n    <web-resource-collection>\n      <web-resource-name>Admin pages</web-resource-name>\n      <url-pattern>/admin/*</url-pattern>\n    </web-resource-collection>\n    <auth-constraint>\n      <role-name>admin</role-name>\n    </auth-constraint>\n  </security-constraint>\n  <vendor-settings>\n    <system>linux</system>\n    <admin>true</admin>\n    <developer mode=\"off\"/>\n  </vendor-settings>\n</web-app>\n"
+   "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<web-app>\n  <display-name>Contoso admin console</display-name>\n  <context-param>\n    <param-name>system</param-name>\n    <param-value>linux</param-value>\n  </context-param>\n  <security-role>\n    <role-name>admin</role-name>\n  </security-role>\n  <security-constraint>\n    <web-resource-collection>\n      <web-resource-name>Admin pages</web-resource-name>\n      <url-pattern>/admin/*</url-pattern>\n    </web-resource-collection>\n    <auth-constraint>\n      <role-name>admin</role-name>\n    </auth-constraint>\n  </security-constraint>\n  <vendor-settings>\n    <system>linux</system>\n    <admin>true</admin>\n    <developer mode=\"off\"/>\n  </vendor-settings>\n</web-app>\n"
   },
   {
    "name": "package.json",
