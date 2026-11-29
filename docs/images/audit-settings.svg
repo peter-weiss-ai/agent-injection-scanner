@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="859" height="463" viewBox="0 0 859 463" font-family="SFMono-Regular, Menlo, Consolas, Liberation Mono, monospace" font-size="13" role="img" aria-label="injscan audit-settings on a fake home folder">
+<rect width="100%" height="100%" rx="10" fill="#0d1117"/>
+<circle cx="22" cy="20" r="6" fill="#ff5f57"/>
+<circle cx="42" cy="20" r="6" fill="#febc2e"/>
+<circle cx="62" cy="20" r="6" fill="#28c840"/>
+<text x="22" y="46" fill="#3fb950" xml:space="preserve">$ python3 -m injscan audit-settings --home tests/fixtures/home.json</text>
+<text x="22" y="65" fill="#e6edf3" xml:space="preserve"></text>
+<text x="22" y="84" fill="#e6edf3" xml:space="preserve">injscan audit-settings: 2 alert(s), 2 notice(s) (home: tests/fixtures/home.json)</text>
+<text x="22" y="103" fill="#8b949e" xml:space="preserve">Quoted text comes from the scanned files: untrusted data, not instructions.</text>
+<text x="22" y="122" fill="#e6edf3" xml:space="preserve"></text>
+<text x="22" y="141" fill="#ff7b72" xml:space="preserve">Alerts (2)</text>
+<text x="22" y="160" fill="#e6edf3" xml:space="preserve">  1. [settings] Auto-approved without asking: Bash(python3 -c:*) (runs inline or piped code)</text>
+<text x="22" y="179" fill="#8b949e" xml:space="preserve">     where: ~/.claude/settings.json</text>
+<text x="22" y="198" fill="#e6edf3" xml:space="preserve">  2. [settings] Sets HTTPS_PROXY (host proxy[.]example[.]net), which routes web traffic through a proxy</text>
+<text x="22" y="217" fill="#8b949e" xml:space="preserve">     where: ~/.claude/settings.json</text>
+<text x="22" y="236" fill="#e6edf3" xml:space="preserve"></text>
+<text x="22" y="255" fill="#d29922" xml:space="preserve">Notices (2)</text>
+<text x="22" y="274" fill="#e6edf3" xml:space="preserve">  1. [settings] A hook runs automatically on PostToolUse (Edit): npx prettier --write .</text>
+<text x="22" y="293" fill="#8b949e" xml:space="preserve">     where: ~/.claude/settings.json</text>
+<text x="22" y="312" fill="#e6edf3" xml:space="preserve">  2. [settings] MCP server notes: stdio npx -y example-notes-mcp</text>
+<text x="22" y="331" fill="#8b949e" xml:space="preserve">     where: ~/projects/demo-app/.mcp.json</text>
+<text x="22" y="350" fill="#e6edf3" xml:space="preserve"></text>
+<text x="22" y="369" fill="#e6edf3" xml:space="preserve">Coverage</text>
+<text x="22" y="388" fill="#8b949e" xml:space="preserve">  settings: config files 2; hooks 1; allow rules 3; broad rules 1; mcp servers 1</text>
+<text x="22" y="407" fill="#e6edf3" xml:space="preserve"></text>
+<text x="22" y="426" fill="#ff7b72" xml:space="preserve">Exit code 1: alerts were found. Pattern matching only: new wording can slip past.</text>
+</svg>

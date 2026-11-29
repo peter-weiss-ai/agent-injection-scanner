@@ -4,6 +4,10 @@ A read-only, deterministic scanner that checks the files a coding agent (Claude 
 
 [![tests](https://github.com/peter-weiss-ai/agent-injection-scanner/actions/workflows/tests.yml/badge.svg)](https://github.com/peter-weiss-ai/agent-injection-scanner/actions/workflows/tests.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) ![Python 3.9 to 3.13](https://img.shields.io/badge/python-3.9%20to%203.13-blue.svg)
 
+![injscan scan-files on a fake home folder: one alert, the memory file it is in, the rule, and the quoted text with the matched words masked](docs/images/scan-files.svg)
+
+**[A one-minute walkthrough →](docs/DEMO.md)**
+
 **Why it matters:** a coding agent loads memory, skills, hooks and MCP config on its own every session, so one planted line persists, and a web page it reads can steer its next tool call. This finds both, plus the risky action that follows, without using a model the same text could steer.
 
 **Measured:** all 72 labelled attack samples match their rule; 0 of 75 look-alike benign texts and 0 of 15 ordinary documents raise an alert ([docs/EVALUATION.md](docs/EVALUATION.md)). The samples were written with the rules, so this is a regression check, not a detection rate.
@@ -118,7 +122,7 @@ Every rule runs on the raw text and on a normalised copy, so look-alike letters,
 
 ## How I know it works
 
-- **Tests:** 217 unittest tests in `tests/`, run with `python3 -m unittest discover -s tests -v` on Python 3.9 and 3.13 on macOS, and by the workflow in `.github/workflows/tests.yml` on 3.10 and 3.13 on Linux. They cover:
+- **Tests:** 218 unittest tests in `tests/`, run with `python3 -m unittest discover -s tests -v` on Python 3.9 and 3.13 on macOS, and by the workflow in `.github/workflows/tests.yml` on 3.10 and 3.13 on Linux. They cover:
   - **Rules:** at least three labelled positives and three near-misses for every rule, asserting the id and tier, including six other languages for rule 1 and near-misses for its short form written like a person's email about their own earlier instructions; where the API-documentation exclusion stops; the scoring table and the paragraph rule for agent files.
   - **Normalisation:** each trick fails the raw match and passes after normalising, including markdown markers at the edge of a word; the anchor prefilter against case-insensitive matching for every Unicode code point; hidden-character decoding and thresholds.
   - **Reports:** the sanitiser (all twelve secret shapes, one line, defanged links, HTML markup shown as text, home folders shortened to `~` in every field, and a randomised test with a fixed seed); a check that no field of any finding built from the attack samples matches a rule; stored samples that stay inert until decoded, in every script.
@@ -127,7 +131,8 @@ Every rule runs on the raw text and on a normalised copy, so look-alike letters,
   - **Command line:** end to end, including user mistakes (a configuration file that is not UTF-8, text that is not valid Unicode), an unexpected error and a run stopped by SIGTERM, which exit 2 with one line, no traceback and no temporary folder left behind.
 - **Labelled samples:** all 72 attack samples are matched by the rule they are labelled with, and none of the 75 near-misses triggers its rule or an alert; 15 ordinary documents (a README with an install command, an agent instructions file, API and support pages, an email, a chat export, project files such as `package.json`, `pyproject.toml` and `docker-compose.yml`, and two XML files) raise no alert. Reproduce with `python3 tests/evaluate.py`; the table is in [docs/EVALUATION.md](docs/EVALUATION.md).
 - **No catastrophic backtracking:** on 57 adversarial inputs of 3,000,000 characters each, the slowest full scan took 6 to 7 seconds on the machine this was built on (Python 3.9), and the same input at a quarter and half the size took a quarter and half as long; the test budget is 30 seconds per input. Reproduce with `python3 tests/evaluate.py --timing`.
-- **The README output is real:** a test runs the demo and compares it with the block above.
+- **The README output is real:** a test runs the demo and compares it with the block above, and another redraws the
+  images in `docs/images/` from the scanner's output and `docs/EVALUATION.md` and compares them.
 
 ## Limits
 

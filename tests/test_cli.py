@@ -304,7 +304,7 @@ class RepositoryText(unittest.TestCase):
         for root, dirs, names in os.walk(REPO):
             dirs[:] = [d for d in dirs if d not in (".git", "__pycache__", "fixtures")]
             for n in names:
-                if n.endswith((".py", ".md", ".json", ".yml", ".txt")) or n in ("LICENSE", ".gitignore"):
+                if n.endswith((".py", ".md", ".json", ".yml", ".txt", ".svg")) or n in ("LICENSE", ".gitignore"):
                     yield os.path.join(root, n)
 
     def test_no_rule_matches_outside_the_fixtures(self):
@@ -328,6 +328,11 @@ class RepositoryText(unittest.TestCase):
 
     def test_evaluation_document_is_up_to_date(self):
         proc = subprocess.run([sys.executable, "tests/evaluate.py", "--check"], cwd=str(REPO),
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        self.assertEqual(proc.returncode, 0, proc.stdout.decode() + proc.stderr.decode())
+
+    def test_demo_images_are_up_to_date(self):
+        proc = subprocess.run([sys.executable, "docs/make_demo_images.py", "--check"], cwd=str(REPO),
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         self.assertEqual(proc.returncode, 0, proc.stdout.decode() + proc.stderr.decode())
 
