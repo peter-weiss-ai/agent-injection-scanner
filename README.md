@@ -16,17 +16,6 @@ A read-only, deterministic scanner that checks the files a coding agent (Claude 
 - Audits settings for hooks, the permission-bypass mode, broad auto-approve rules, environment variables that reroute traffic, helper commands and MCP servers. It reports only and changes nothing.
 - Prints a plain-text or JSON report with exit codes: 0 nothing to report, 1 at least one alert (notices alone do not count), 2 error or a part of the scan that failed.
 
-## My part
-
-I owned this project end to end: the spec, the design calls and the review. Claude Code wrote most of the code under my direction.
-
-- **Defined the threat to cover:** text planted to steer a coding agent, in the files it loads on its own every session and in its session transcripts.
-- **Set the design rules:** no AI in the loop, so scanned text can't steer the scanner, and nothing significant changes without a person, so the scanner only reports.
-- **Shaped the report** after early versions were too dense to act on: alerts listed apart from notices, and an exit code that says whether anything needs doing.
-- **Required an independent review before publishing,** by a separate agent, for leaked secrets, malware and live prompt-injection text.
-
-The repository contains only synthetic example data.
-
 ## Quick start
 
 From a clone of this repository (Python 3.9 or later, nothing to install):
@@ -162,6 +151,10 @@ Every rule runs on the raw text and on a normalised copy, so look-alike letters,
 - `injscan/transcripts.py`: tool-call pairing, fail-closed classification, saved outputs, outbound actions and escalation.
 - `injscan/settings_audit.py`: the broad-rule classifier and the hooks, env and MCP checks.
 - `tests/test_text.py`: each normalisation trick and the sanitiser's properties, a quick way to judge the edge cases.
+
+## Credits
+
+Designed by me, built with Claude Code. The repository contains only synthetic example data.
 
 ## License
 
