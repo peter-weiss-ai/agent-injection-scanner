@@ -1,6 +1,6 @@
 # Agent injection scanner
 
-A read-only, deterministic scanner that checks the files a coding agent (Claude Code) loads on its own, and its session transcripts, for prompt-injection text, hidden characters and risky follow-on actions.
+A read-only scanner that checks the files a coding agent (Claude Code) loads on its own, and its session transcripts, for prompt injection (text planted to give the agent instructions its user never gave), hidden characters and the risky actions that can follow. It uses fixed rules, not a model, so the same files always give the same report.
 
 [![tests](https://github.com/peter-weiss-ai/agent-injection-scanner/actions/workflows/tests.yml/badge.svg)](https://github.com/peter-weiss-ai/agent-injection-scanner/actions/workflows/tests.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) ![Python 3.9 to 3.13](https://img.shields.io/badge/python-3.9%20to%203.13-blue.svg)
 
@@ -8,15 +8,15 @@ A read-only, deterministic scanner that checks the files a coding agent (Claude 
 
 **[See what a scan finds →](docs/DEMO.md)**
 
-**Why it matters:** a coding agent loads memory, skills, hooks and MCP config on its own every session, so one planted line persists, and a web page it reads can steer its next tool call. This finds both, plus the risky action that follows, without using a model the same text could steer.
+**Why it matters:** a coding agent loads its memory, skills, hooks and MCP config (its connections to outside tools) on its own every session, so one planted line keeps working, and a web page it reads can steer what it does next. This finds both, plus the risky action that follows, such as sending a credential file to a web address, without using a model that the same text could steer.
 
-**Measured:** all 72 labelled attack samples match their rule; 0 of 75 look-alike benign texts and 0 of 15 ordinary documents raise an alert ([docs/EVALUATION.md](docs/EVALUATION.md)). The samples were written with the rules, so this is a regression check, not a detection rate.
+**Measured:** all 72 labelled attack samples match their rule; 0 of 75 look-alike benign texts and 0 of 15 ordinary documents raise an alert ([docs/EVALUATION.md](docs/EVALUATION.md)). The samples were written with the rules, so this shows each rule still catches the attacks it was built for and stays quiet on harmless text worded like them; it is not a measure of how much real-world injection it would catch.
 
 ## What it does
 
 - Finds the files the agent reads or obeys without being asked (global and project instruction files, memory, skills, agents, commands, hooks, scheduled-task prompts, plugins, settings, MCP config), including ones linked in from a dotfiles folder, linked skill and `.claude` folders, and the files an instruction file imports with `@path`, and scans them against a rule pack of 12 labelled categories plus a hidden-character detector. Each matching paragraph of a file is its own finding, with its line.
 - Reads session transcripts, pairs every tool call with its result, and scans every result as outside content unless you list the tool as local, including saved large outputs and the text inside Word, Excel and PowerPoint files, attached or saved.
-- Lists outbound actions (messages and shares, uploads, persistence edits, web addresses carrying data) and raises an alert when one follows a suspicious read in the same session.
+- Lists outbound actions (messages and shares, uploads, edits to files the agent loads again in later sessions, web addresses carrying data) and raises an alert when one follows a suspicious read in the same session.
 - Audits settings for hooks, the permission-bypass mode, broad auto-approve rules, environment variables that reroute traffic, helper commands and MCP servers. It reports only and changes nothing.
 - Prints a plain-text or JSON report with exit codes: 0 nothing to report, 1 at least one alert (notices alone do not count), 2 error or a part of the scan that failed.
 
@@ -28,7 +28,7 @@ From a clone of this repository (Python 3.9 or later, nothing to install):
 python3 -m injscan all --home tests/fixtures/home.json
 ```
 
-`tests/fixtures/home.json` is a packed fake home folder with synthetic planted samples, stored ROT13-encoded; `--home` decodes and unpacks it into a temporary folder and scans that. The output, exactly as printed:
+`tests/fixtures/home.json` is a packed fake home folder with synthetic planted samples, stored ROT13-encoded (letters shifted, so an agent reading the repository doesn't take them in); `--home` decodes and unpacks it into a temporary folder and scans that. The output, exactly as printed:
 
 ```text
 injscan all: 6 alert(s), 3 notice(s) (home: tests/fixtures/home.json)
