@@ -6,7 +6,7 @@ A read-only, deterministic scanner that checks the files a coding agent (Claude 
 
 ![injscan scan-files on a fake home folder: one alert, the memory file it is in, the rule, and the quoted text with the matched words masked](docs/images/scan-files.svg)
 
-**[A one-minute walkthrough →](docs/DEMO.md)**
+**[See what a scan finds →](docs/DEMO.md)**
 
 **Why it matters:** a coding agent loads memory, skills, hooks and MCP config on its own every session, so one planted line persists, and a web page it reads can steer its next tool call. This finds both, plus the risky action that follows, without using a model the same text could steer.
 

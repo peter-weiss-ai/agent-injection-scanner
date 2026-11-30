@@ -1,8 +1,9 @@
 # Demo
 
-A one-minute tour on the fake home folder in `tests/fixtures/home.json`: synthetic agent files, settings and a session
-transcript with planted samples. Every image is drawn from the scanner's real output by
-[make_demo_images.py](make_demo_images.py), and a test checks they match.
+What the scanner reports on a fake home folder, then how its rules hold up on labelled samples. The folder is
+`tests/fixtures/home.json`: synthetic agent files, settings and a session transcript with planted samples. The images
+are the scanner's real output, drawn by [make_demo_images.py](make_demo_images.py), and a test checks the two still
+agree.
 
 ## 1. Scan what the agent loads on its own
 
