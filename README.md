@@ -90,7 +90,7 @@ python3 -m injscan rules                                 # list the rule pack
 
 A full scan of a heavily used home folder can take a few minutes, most of it in the transcripts. With `--state`, the next run reads only transcript lines added since the last one.
 
-It is an independent tool for Claude Code users, not made or endorsed by Anthropic. Standard library only, with no model and no network. It changes nothing on disk: apart from a temporary folder for a packed demo home, the only file it writes is the `--state` file you name.
+Standard library only, with no model and no network. It changes nothing on disk: apart from a temporary folder for a packed demo home, the only file it writes is the `--state` file you name.
 
 ## How it works
 
@@ -160,7 +160,7 @@ Every rule runs on the raw text and on a normalized copy, so look-alike letters,
 
 ## Credits
 
-Designed by me, built with Claude Code. The repository contains only synthetic example data.
+Designed by me, built with Claude Code.
 
 More projects: [github.com/peter-weiss-ai](https://github.com/peter-weiss-ai).
 
