@@ -135,7 +135,7 @@ class ExitCodes(unittest.TestCase):
     def test_user_mistakes_exit_two_with_a_message_and_no_traceback(self):
         with TempHome() as h:
             bad_json = h.write("bad.json", "{oops")
-            unknown_key = h.write("unknown.json", json.dumps({"colour": "blue"}))
+            unknown_key = h.write("unknown.json", json.dumps({"color": "blue"}))
             unknown_rule = h.write("rule.json", json.dumps({"disabled_rules": ["no-such-rule"]}))
             wrong_type = h.write("type.json", json.dumps({"max_file_bytes": "big"}))
             packed_escape = h.write("escape.json", json.dumps({"files": {"../outside.md": "x"}}))
@@ -149,7 +149,7 @@ class ExitCodes(unittest.TestCase):
             cases = [
                 (["all", "--home", str(h.path / "missing")], "home folder not found"),
                 (["all", "--home", str(h.path), "--config", str(bad_json)], "not valid JSON"),
-                (["all", "--home", str(h.path), "--config", str(unknown_key)], "unknown setting 'colour'"),
+                (["all", "--home", str(h.path), "--config", str(unknown_key)], "unknown setting 'color'"),
                 (["all", "--home", str(h.path), "--config", str(unknown_rule)], "unknown rule id"),
                 (["all", "--home", str(h.path), "--config", str(wrong_type)], "max_file_bytes must be"),
                 (["all", "--home", str(h.path), "--config", str(h.path / "nope.json")], "not found"),

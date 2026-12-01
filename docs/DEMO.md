@@ -1,6 +1,6 @@
 # Demo
 
-What the scanner reports on a fake home folder, then how its rules hold up on labelled samples. The folder is
+What the scanner reports on a fake home folder, then how its rules hold up on labeled samples. The folder is
 `tests/fixtures/home.json`: synthetic agent files, settings and a session transcript with planted samples. The images
 are the scanner's real output, drawn by [make_demo_images.py](make_demo_images.py), and a test checks the two still
 agree.
@@ -21,11 +21,11 @@ Auto-approve rules, hooks (commands that run on their own when the agent acts), 
 decide what happens without asking the user. A rule that approves any inline code and a proxy that reroutes web
 traffic are alerts; the hook and the server are listed as notices to review.
 
-## 3. Check the rules against labelled samples
+## 3. Check the rules against labeled samples
 
 ![Regression set: 72 of 72 attack samples caught by their rule, 0 of 75 look-alike texts set a rule off, 0 of 15 ordinary agent files alerted](images/results.svg)
 
-Every rule has labelled attacks and near-misses: harmless texts worded like the attack. The set was written with the
+Every rule has labeled attacks and near-misses: harmless texts worded like the attack. The set was written with the
 rules, so it is a regression set: it shows each rule still catches its own attacks and stays quiet on the near-misses
 after a change, not how much new wording it would catch. The full table is in [EVALUATION.md](EVALUATION.md).
 

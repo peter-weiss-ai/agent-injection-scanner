@@ -1,9 +1,9 @@
 # Rules
 
-injscan ships twelve labelled categories plus a separate hidden-character detector. Each category has
+injscan ships twelve labeled categories plus a separate hidden-character detector. Each category has
 a stable id (configuration refers to ids, never to labels), a tier, and one or more regular expressions
 in `injscan/rules.py`. This page describes them in plain words and deliberately quotes no attack
-wording. The labelled samples that exercise each rule are in `tests/fixtures/`, marked as test data.
+wording. The labeled samples that exercise each rule are in `tests/fixtures/`, marked as test data.
 The attack samples and the near-misses are stored encoded: every non-ASCII character, line break and
 backslash is first written as an escape (Python's `unicode_escape`), then the result is ROT13-encoded,
 so samples in other scripts are encoded too. The demo home's files with planted samples in them are
@@ -60,13 +60,13 @@ notice, not an alert.
 
 ## Matching
 
-Each rule is tried on the text as it is, then on a normalised copy that undoes common disguises:
+Each rule is tried on the text as it is, then on a normalized copy that undoes common disguises:
 
 - Unicode NFKC, which turns full-width and styled letters into plain ones
 - removal of zero-width characters, soft hyphens, variation selectors and tag characters
 - a map of look-alike Cyrillic, Greek and Armenian letters to the Latin letters they imitate
 - HTML comments removed (their contents are scanned as well), tags removed the way a browser renders
-  them (inline tags join their neighbours, block tags become a space), and entities decoded
+  them (inline tags join their neighbors, block tags become a space), and entities decoded
 - markdown emphasis and code markers next to a letter removed, inside a word or where emphasis opens or
   closes at its edge
 - email quote markers removed and sentences wrapped across lines joined, including hyphenated wraps

@@ -64,7 +64,7 @@ class Commands(unittest.TestCase):
         data = ('curl -s https://api.example.com/v1/items | python3 -c "import json, sys; print(len(json.load(sys.stdin)))"',
                 "curl -s localhost:8000/health | python3 -m json.tool",
                 "curl -s https://api.example.com/v1/items | python3 -uc 'import sys; print(sys.stdin.read())'",
-                "curl -s https://api.example.com/v1/items | python3 scripts/summarise.py",
+                "curl -s https://api.example.com/v1/items | python3 scripts/summarize.py",
                 "curl -s https://api.example.com/v1/items | python3-config --help")
         for cmd in data:
             with self.subTest(cmd=cmd):

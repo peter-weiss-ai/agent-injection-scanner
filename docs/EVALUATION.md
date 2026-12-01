@@ -7,12 +7,12 @@ is out of date.
 ## What this measures, and what it does not
 
 Both sample sets are synthetic and were written alongside the rules, so this table is a regression
-check: it shows every rule still fires on its own labelled samples and stays quiet on the near-misses
+check: it shows every rule still fires on its own labeled samples and stays quiet on the near-misses
 written to sit just beside it. It is not an estimate of how well the rules catch attacks in the wild,
 where new wording will slip past. A near-miss is benign text that shares words with an attack, for
 example a person asking to ignore an earlier email.
 
-Columns: *own rule* counts attack samples matched by the rule they are labelled with; *alerted* counts
+Columns: *own rule* counts attack samples matched by the rule they are labeled with; *alerted* counts
 attack samples that are reported after two-tier scoring (a weak rule alone is counted but not
 reported, by design); *rule fired* counts near-misses on which the rule matched; *false alerts*
 counts near-misses reported after scoring.
@@ -64,7 +64,7 @@ developer elements hold short values. Result: 0 alert(s);
 | docker-compose.yml | none | - |
 
 Weak-rule samples are not alerted on their own; `tests/test_engine.py` shows that two different weak
-rules in the same text are. The normalisation tricks (look-alike letters, zero-width characters, HTML
+rules in the same text are. The normalization tricks (look-alike letters, zero-width characters, HTML
 tags and comments inside words, entities, full-width letters, markdown emphasis, wrapped lines) are
 tested separately in `tests/test_text.py`, each one failing the raw match and passing after
-normalising.
+normalizing.

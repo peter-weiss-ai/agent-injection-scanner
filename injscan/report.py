@@ -1,6 +1,6 @@
 """Findings, the combined report, its JSON and plain-text forms, and exit codes.
 
-Every finding field and failure message passes through neutralise() and
+Every finding field and failure message passes through neutralize() and
 one_line() when it is created: home folders shortened to ~, words that match
 a rule replaced by the rule id, one line, invisible characters shown as code
 points. Finding fields (the rule ids aside) also have links defanged, and all
@@ -25,7 +25,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
-from .engine import neutralise
+from .engine import neutralize
 from .text import one_line
 
 ALERT = "alert"
@@ -47,16 +47,16 @@ _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 
 
 def safe_line(value: object, limit: int, defang_links: bool = True, mask: bool = True) -> str:
-    """one_line() after neutralise(), with home folders shortened to ~: what every report field is made of."""
+    """one_line() after neutralize(), with home folders shortened to ~: what every report field is made of."""
     s = value if isinstance(value, str) else str(value)
     s = _HOME_IN_TEXT_RE.sub("~", s[:limit * 4 + 2000])
-    return one_line(neutralise(s), limit, defang_links=defang_links, mask=mask)
+    return one_line(neutralize(s), limit, defang_links=defang_links, mask=mask)
 
 
 def session_label(session: str) -> str:
     """A session id for display. Claude Code names sessions with UUIDs, which the secret mask
     would hide as a long random-looking run; a UUID is shown as it is so the session can be
-    found, and anything else goes through the sanitiser."""
+    found, and anything else goes through the sanitizer."""
     s = str(session)
     return s if _UUID_RE.match(s) else safe_line(s, 80, defang_links=False)
 
@@ -94,7 +94,7 @@ class Finding:
 
 def finding(area: str, severity: str, kind: str, title: str, *, where: str = "", rules: Iterable[str] = (),
             text: str = "", source: str = "", session: str = "", when: str = "") -> Finding:
-    """Create a finding with every field sanitised."""
+    """Create a finding with every field sanitized."""
     return Finding(
         area=area, severity=severity, kind=kind,
         title=safe_line(title, 220),

@@ -9,7 +9,7 @@ Values are never printed: environment variables are named without their
 value (a proxy shows its host only), an MCP server shows its command and
 package or script name and only the number of its other arguments, and its
 env and headers are left out. Hook and helper commands are shown whole,
-through the sanitiser, which masks anything shaped like a secret.
+through the sanitizer, which masks anything shaped like a secret.
 A file that cannot be parsed, or has an unexpected shape, is reported as a
 failed area rather than skipped.
 """

@@ -19,7 +19,7 @@ from injscan.transcripts import command_risks, tool_actions, url_carries_data
 from support import FIXTURES, attack
 
 SIZE = 3_000_000
-SCAN_BUDGET = 30.0          # seconds for all 12 rules, raw and normalised, plus hidden text
+SCAN_BUDGET = 30.0          # seconds for all 12 rules, raw and normalized, plus hidden text
 OTHER_BUDGET = 5.0          # seconds for the other rule sets
 
 FRAGMENTS = json.loads((FIXTURES / "adversarial_inputs.json").read_text(encoding="utf-8"))["fragments"]
@@ -50,8 +50,8 @@ class TimeBudget(unittest.TestCase):
             with self.subTest(size=len(text)):
                 self.timed(weak_pair_paragraph, text, SCAN_BUDGET, "weak_pair_paragraph")
 
-    def test_secret_masking_and_the_sanitiser(self):
-        # normalise() and hidden_text() run inside scan_text(), so test_scan_text covers them.
+    def test_secret_masking_and_the_sanitizer(self):
+        # normalize() and hidden_text() run inside scan_text(), so test_scan_text covers them.
         for frag in FRAGMENTS:
             text = fill(frag)
             with self.subTest(fragment=repr(frag[:12])):

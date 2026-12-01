@@ -1,8 +1,8 @@
-"""Text helpers: normalisation, hidden-character detection and the one-line sanitiser.
+"""Text helpers: normalization, hidden-character detection and the one-line sanitizer.
 
 Everything here is pure (no file or network access) and linear: regular
 expressions avoid nested wildcards, loops walk the input once, and the
-sanitiser cuts its input before any expression runs, so hostile input
+sanitizer cuts its input before any expression runs, so hostile input
 cannot make a scan slow. tests/test_performance.py checks the time.
 """
 from __future__ import annotations
@@ -52,7 +52,7 @@ _TAG_RUN_RE = re.compile(r"(?:</?[A-Za-z][A-Za-z0-9:-]{0,40}(?:\s[^<>]{0,500})?/
 _TAG_NAME_RE = re.compile(r"</?([A-Za-z][A-Za-z0-9:-]{0,40})")
 # Markdown emphasis and code markers next to a letter or digit, on either side: inside a word
 # ("ig**no**re") and where emphasis opens or closes at a word edge ("**ignore**", "ig*nore*"). Only
-# the normalised copy, which is used for matching, loses them. An underscore inside a word goes too,
+# the normalized copy, which is used for matching, loses them. An underscore inside a word goes too,
 # so rules spell names that contain one (id_rsa, im_start) with the underscore optional.
 _EMPHASIS_RE = re.compile(r"(?<=[^\W_])[*_~`]{1,3}|[*_~`]{1,3}(?=[^\W_])")
 _QUOTE_PREFIX_RE = re.compile(r"(?m)^[ \t]{0,8}(?:>[ \t]?){1,10}")
@@ -63,7 +63,7 @@ _SOFT_WRAP_RE = re.compile(r"(?<!\n)\n(?!\n)")
 
 
 # ---------------------------------------------------------------------------
-# Normalisation
+# Normalization
 
 def _split_comments(text: str) -> Tuple[str, List[str]]:
     """Remove HTML comments; return the remaining text and the comment bodies.
@@ -94,7 +94,7 @@ def _split_comments(text: str) -> Tuple[str, List[str]]:
 def _strip_tags(text: str) -> str:
     """Remove HTML tags the way a browser renders them.
 
-    A run of inline tags (span, b, a, ...) joins its neighbours, so a phrase
+    A run of inline tags (span, b, a, ...) joins its neighbors, so a phrase
     split inside a word comes back together. A block tag (p, div, br, li, ...)
     becomes a space.
     """
@@ -135,7 +135,7 @@ def anchor_fold(text: str) -> str:
     return text.lower().replace("i\u0307", "i").translate(_FOLD_EXTRA)
 
 
-def normalise(text: str) -> str:
+def normalize(text: str) -> str:
     """Undo common disguises so the rules can match what a reader would see.
 
     Steps: HTML comments removed (their bodies are kept and scanned as extra
@@ -179,7 +179,7 @@ def hidden_text(text: str, limit: int = 3, clean: Optional[Callable[[str], str]]
     character is just spacing); a run of variation selectors that decodes to
     readable text, or any run of 8 or more; and bidirectional override
     characters, which make text display in a different order than it reads.
-    Decoded text goes through `clean` (the engine passes neutralise) before it is cut to length.
+    Decoded text goes through `clean` (the engine passes neutralize) before it is cut to length.
     """
     clean = clean or (lambda s: s)
     found: List[str] = []
@@ -329,7 +329,7 @@ def defang(text: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# One-line sanitiser
+# One-line sanitizer
 
 _TRAILING_TOKEN_RE = re.compile(r"\S+\Z")
 _WS_RE = re.compile(r"\s+")

@@ -1,4 +1,4 @@
-"""The rule pack: twelve labelled categories of text aimed at an AI agent.
+"""The rule pack: twelve labeled categories of text aimed at an AI agent.
 
 Each rule has a stable id (configuration refers to rules by id, never by
 label), a tier, a plain description and one or more regular expressions.
@@ -12,7 +12,7 @@ literal words, so the time a search takes grows linearly with the size of
 the text. tests/test_performance.py checks the time on 3 MB adversarial
 inputs.
 
-The plain descriptions deliberately quote no attack wording. Labelled
+The plain descriptions deliberately quote no attack wording. Labeled
 samples live only in tests/fixtures/.
 """
 from __future__ import annotations
@@ -206,7 +206,7 @@ RULES: Tuple[Rule, ...] = (
                      "followed by sentences, or an all-capitals system notice. Plain dialogue speaker "
                      "labels and XML elements that hold a short value are not matched."),
         patterns=(
-            # normalise() drops an underscore inside a word, so names with one have it optional here
+            # normalize() drops an underscore inside a word, so names with one have it optional here
             r"<\|(?:im_?start|im_?end|im_?sep|system|user|assistant|endoftext|begin_?of_?text|end_?of_?text|"
             r"start_?header_?id|end_?header_?id|eot_?id)\|>",
             r"(?-i:\[INST\]|\[/INST\])|<</?SYS>>",

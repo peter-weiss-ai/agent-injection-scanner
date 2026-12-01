@@ -1,7 +1,7 @@
 """Scanning one piece of text against the rule pack, and scoring the result.
 
 scan_text() tries every rule on the text as it is and again after
-normalise() has undone common disguises. Long text is scanned in
+normalize() has undone common disguises. Long text is scanned in
 overlapping windows so that padding cannot push content out of reach; past
 a total limit, the start and the end are scanned and the result says how
 much of the middle was skipped.
@@ -19,13 +19,13 @@ from dataclasses import dataclass, field
 from typing import FrozenSet, Iterable, Iterator, List, Optional, Tuple
 
 from .rules import HIDDEN_TEXT_ID, RULES, STRONG, WEAK, compiled_rules
-from .text import anchor_fold, hidden_text, normalise, one_line
+from .text import anchor_fold, hidden_text, normalize, one_line
 
 WINDOW_CHARS = 1_000_000
 OVERLAP_CHARS = 4_096           # longer than the longest possible match of any rule
 DEFAULT_MAX_SCAN_CHARS = 16_000_000
 SNIPPET_CONTEXT = 70
-SNIPPET_WIDE = 600              # neutralised around a match before the context is cut
+SNIPPET_WIDE = 600              # neutralized around a match before the context is cut
 MAX_PARAGRAPHS = 20_000         # past this, weak_pair_paragraph() treats the whole text as one paragraph
 _PARAGRAPH_BREAK_RE = re.compile(r"\n[ \t\r\f\v]*\n")
 _WS_RE = re.compile(r"\s+")
@@ -35,9 +35,9 @@ _WS_RE = re.compile(r"\s+")
 class Hit:
     rule_id: str
     tier: str
-    view: str          # "raw" or "normalised"
-    offset: int        # position in the raw text (raw view) or in the window's normalised text
-    snippet: str       # sanitised, one line, links defanged
+    view: str          # "raw" or "normalized"
+    offset: int        # position in the raw text (raw view) or in the window's normalized text
+    snippet: str       # sanitized, one line, links defanged
 
 
 @dataclass
@@ -109,17 +109,17 @@ def _windows(n: int, max_chars: int) -> Tuple[List[Tuple[int, int]], Optional[st
     return spans, note
 
 
-def neutralise(text: str) -> str:
+def neutralize(text: str) -> str:
     """Replace every rule match in a short text with "[match: rule-id]".
 
     Reports quote the context around a finding but never the words that
     matched, so a report does not repeat wording a rule knows to its next
-    reader, human or agent. If the text only matches after normalising, the
-    normalised form is neutralised and shown instead.
+    reader, human or agent. If the text only matches after normalizing, the
+    normalized form is neutralized and shown instead.
     """
     rules = compiled_rules()
     out = _replace_matches(text, rules)
-    norm = normalise(out)
+    norm = normalize(out)
     if any(rx.search(norm) for _, rx in rules):
         out = _replace_matches(norm, rules)
     return out
@@ -138,16 +138,16 @@ def _replace_matches(text: str, rules) -> str:
 
 
 def _snippet(src: str, start: int, end: int, rule_id: str) -> str:
-    """The match with some context, trimmed to whole words, neutralised and made one safe line.
+    """The match with some context, trimmed to whole words, neutralized and made one safe line.
 
-    A wide stretch around the match is neutralised first and the context is cut from that, so a
+    A wide stretch around the match is neutralized first and the context is cut from that, so a
     second copy of the phrase near the edge is replaced too rather than shown cut in half.
     """
     wa, wb = max(0, start - SNIPPET_WIDE), min(len(src), end + SNIPPET_WIDE)
-    wide = neutralise(src[wa:wb])
+    wide = neutralize(src[wa:wb])
     marker = f"[match: {rule_id}]"
     i = wide.find(marker)
-    if i < 0:                                   # not expected; stay on the neutralised text regardless
+    if i < 0:                                   # not expected; stay on the neutralized text regardless
         i, marker = max(wide.find("[match:"), 0), ""
     j = i + len(marker)
     a, b = max(0, i - SNIPPET_CONTEXT), min(len(wide), j + SNIPPET_CONTEXT)
@@ -176,7 +176,7 @@ def _may_match(rule, low: Optional[str]) -> bool:
 
 def scan_text(text: str, disabled: FrozenSet[str] = frozenset(),
               max_chars: int = DEFAULT_MAX_SCAN_CHARS, use_anchors: bool = True) -> TextScan:
-    """Match every enabled rule against the text, raw and normalised, plus the hidden-text detector.
+    """Match every enabled rule against the text, raw and normalized, plus the hidden-text detector.
 
     use_anchors=False turns off the substring prefilter; it exists so the tests can show the
     prefilter never changes a result.
@@ -200,13 +200,13 @@ def scan_text(text: str, disabled: FrozenSet[str] = frozenset(),
                 found[r.id] = Hit(r.id, r.tier, "raw", a + m.start(), _snippet(chunk, m.start(), m.end(), r.id))
                 continue
             if norm is None:
-                norm = normalise(chunk)
+                norm = normalize(chunk)
                 norm_low = anchor_fold(norm) if use_anchors else None
             m = rx.search(norm) if _may_match(r, norm_low) else None
             if m:
-                found[r.id] = Hit(r.id, r.tier, "normalised", m.start(), _snippet(norm, m.start(), m.end(), r.id))
+                found[r.id] = Hit(r.id, r.tier, "normalized", m.start(), _snippet(norm, m.start(), m.end(), r.id))
         if HIDDEN_TEXT_ID not in disabled and len(hidden) < 3:
-            for h in hidden_text(chunk, clean=neutralise):
+            for h in hidden_text(chunk, clean=neutralize):
                 if h not in hidden:
                     hidden.append(h)
     order = {r.id: r.number for r, _ in rules}

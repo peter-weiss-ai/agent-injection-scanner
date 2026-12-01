@@ -132,7 +132,7 @@ def expand(path: str, home: Path) -> Path:
 
 
 def is_within(path: str, folder: str) -> bool:
-    """True when path is folder or inside it (plain string comparison of normalised paths)."""
+    """True when path is folder or inside it (plain string comparison of normalized paths)."""
     p = os.path.normpath(path)
     f = os.path.normpath(folder)
     return p == f or p.startswith(f.rstrip(os.sep) + os.sep)

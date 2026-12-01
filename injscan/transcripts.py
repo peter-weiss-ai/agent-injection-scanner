@@ -187,7 +187,7 @@ _TOOL_NAME_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,200}\Z")
 
 
 def tool_label(name: str) -> str:
-    """A tool name for a report. Each part between double underscores is sanitised on its own, so
+    """A tool name for a report. Each part between double underscores is sanitized on its own, so
     a connector named by a long id shows as mcp__[hidden long code]__send_message, not as one mask."""
     return "__".join(one_line(part, 120, defang_links=False) for part in str(name)[:300].split("__"))
 

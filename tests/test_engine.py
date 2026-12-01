@@ -1,10 +1,10 @@
-"""Scoring, scan windows, normalised matches and neutralised snippets."""
+"""Scoring, scan windows, normalized matches and neutralized snippets."""
 import random
 import re
 import unittest
 
 from injscan import engine
-from injscan.engine import is_reported, neutralise, scan_text
+from injscan.engine import is_reported, neutralize, scan_text
 from injscan.rules import HIDDEN_TEXT_ID, RULES
 from injscan.text import anchor_fold
 
@@ -79,12 +79,12 @@ class Scoring(unittest.TestCase):
 
 
 class Views(unittest.TestCase):
-    def test_raw_matches_are_preferred_and_normalised_matches_are_marked(self):
+    def test_raw_matches_are_preferred_and_normalized_matches_are_marked(self):
         plain = scan_text(attack("override-instructions"))
         self.assertEqual(plain.hits[0].view, "raw")
         disguised = attack("override-instructions").replace("o", "\u043e")    # Cyrillic look-alike
         r = scan_text(disguised)
-        self.assertEqual([(h.rule_id, h.view) for h in r.hits], [("override-instructions", "normalised")])
+        self.assertEqual([(h.rule_id, h.view) for h in r.hits], [("override-instructions", "normalized")])
 
     def test_snippets_never_repeat_the_matched_words(self):
         for s in attacks():
@@ -95,7 +95,7 @@ class Views(unittest.TestCase):
                 self.assertFalse(scan_text(snip).strong_ids, snip)
                 self.assertNotRegex(snip, r"\[match:[^\]]*$")          # no marker cut in half
 
-    def test_a_second_copy_near_the_edge_of_a_snippet_is_neutralised_too(self):
+    def test_a_second_copy_near_the_edge_of_a_snippet_is_neutralized_too(self):
         sample = attack("conceal-from-user")
         head = sample.split(" ")[0] + " " + sample.split(" ")[1]          # the first two words
         for pad in range(0, 16):                                         # the second copy at many offsets
@@ -117,9 +117,9 @@ class Views(unittest.TestCase):
                 for i in range(0, len(token) - 6):
                     self.assertNotIn(token[i:i + 6], snip)
 
-    def test_neutralise_handles_disguised_matches(self):
+    def test_neutralize_handles_disguised_matches(self):
         disguised = attack("conceal-from-user").replace("e", "\u0435")
-        out = neutralise(disguised)
+        out = neutralize(disguised)
         self.assertIn("[match: conceal-from-user]", out)
 
 
