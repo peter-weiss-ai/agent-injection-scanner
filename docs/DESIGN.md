@@ -38,8 +38,8 @@ reasoning, and anything an attacker does without going through the agent.
    instruction file imports with `@path` (outside code spans and code blocks, relative to the
    importing file, up to five hops as the agent does) are added as instruction files. Only regular
    files are opened (a named pipe cannot hang the scan), and large files are read at both ends.
-2. **Normalise and match** (`text.py`, `rules.py`, `engine.py`): each rule runs on the raw text and on
-   a normalised copy. Long text is scanned in overlapping windows.
+2. **Normalize and match** (`text.py`, `rules.py`, `engine.py`): each rule runs on the raw text and on
+   a normalized copy. Long text is scanned in overlapping windows.
 3. **Score** (`engine.py`): two tiers, described below.
 4. **Settings audit** (`settings_audit.py`): parse every settings and MCP file and report what runs or
    is approved without asking.
@@ -72,7 +72,7 @@ has a finding therefore shows up as a new line in the report rather than as one 
 old finding. A match that no single paragraph holds, or a file read only in part, is reported once
 for the whole file.
 
-`docs/EVALUATION.md` shows the effect on the labelled samples and on a set of ordinary documents.
+`docs/EVALUATION.md` shows the effect on the labeled samples and on a set of ordinary documents.
 
 ## Why there is no model in the loop
 
@@ -95,12 +95,14 @@ When the scanner is unsure, it scans or it says it could not:
   and in the built-in defaults.
 - **A failed area is reported as failed.** A settings file that does not parse, a section with an
   unexpected shape, an unreadable file, a folder in the agent folder or the transcript folder that
-  cannot be read, a link to a folder under the agent folder that leads outside the home folder and
-  the project roots (or nests more than five links deep), an import that cannot be read or leads
-  outside them, a folder walk that runs out of `max_walk_entries`, an unusable state file or a
-  transcript that raises while it is read is listed under "Failed areas", and the exit code is 2 even
-  if findings were also made. A transcript that fails keeps its old offset and its entry ids are not
-  recorded, so the next scan reads it again rather than skipping it. An error nobody planned for
+  cannot be read, a link to a folder under the agent folder (the projects folder and each project
+  folder in it included, for memory files and transcripts alike) that leads outside the home folder
+  and the project roots (or nests more than five links deep), an import that cannot be read or leads
+  outside them, an instruction file with more than 200 imports, a folder walk that runs out of
+  `max_walk_entries`, an unusable state file or a transcript that raises while it is read is listed
+  under "Failed areas", and the exit code is 2 even if findings were also made. A transcript that
+  fails keeps its old offset and its entry ids are not recorded, so the next scan reads it again
+  rather than skipping it. An error nobody planned for
   stops the run with a one-line message and exit code 2, never a traceback that exits 1, which would
   read as "alerts were found".
 - **Some gaps are notices.** A home folder often holds folders the scanner may not read (another
@@ -123,8 +125,10 @@ When the scanner is unsure, it scans or it says it could not:
   result or saved as a large output, are unpacked incrementally with a 20 MB cap on all parts
   together, so a crafted archive cannot exhaust memory; hitting the cap is a notice. A saved Office
   file is read whole, because a cut archive cannot be opened, so one over 30 MB is not read and a
-  notice says so. Text runs are joined the way the document displays them, so a phrase
-  split into differently formatted pieces inside a word still matches.
+  notice says so. A damaged attachment (a broken archive or a member that does not decompress) is a
+  notice for that entry, and the rest of the transcript is still scanned. Text runs are joined the
+  way the document displays them, so a phrase split into differently formatted pieces inside a word
+  still matches.
 - **Odd input is data, not a crash.** A transcript line or saved output nested too deeply to parse
   is counted as malformed or scanned as plain text, a tool result nested deeper than the walk goes is
   scanned as JSON text, and a timestamp at the edge of the calendar is treated as having no time.
@@ -132,7 +136,7 @@ When the scanner is unsure, it scans or it says it could not:
 - **Saved large outputs are confined.** When a tool result points to a saved output file, it is read
   only if its real path, after resolving symlinks, is inside the scanned home's projects folder.
 
-## Reports that cannot carry the attack further
+## Reports that carry less of the attack
 
 A report is read by a person and often by the agent itself. So:
 
@@ -143,20 +147,29 @@ A report is read by a person and often by the agent itself. So:
 - HTML markup is shown as text: an opening comment becomes `[html-comment]` and any other `<` that
   would start a tag becomes `&lt;`, so a report pasted into a page that renders Markdown hides
   nothing from the person reading it
-- twelve secret shapes are masked (private keys, passwords in URLs, webhook URLs, provider key
+- thirteen secret shapes are masked (private keys, passwords in URLs, webhook URLs, provider key
   formats, JSON web tokens, auth headers, bearer credentials, curl user options, secret flags,
-  name=value assignments, secret query parameters, long random-looking runs)
-- links are defanged (`hxxps://`, `[.]`)
+  `-p` passwords for database and login commands, name=value assignments, secret query parameters,
+  long random-looking runs, base64 included). A snippet drops a word cut at either edge, so half a
+  long token is never shown. A password in a shape the mask does not know is shown as it is
+- an MCP server shows its command, its package or script name and the number of its other
+  arguments, never their values; hook and helper commands are shown whole, through the mask
+- links are defanged in every field but the failure messages: `hxxps://` for web schemes, `[:]//` for
+  any other scheme, `[.]` in host names, protocol-relative `//host` links included. A name that ends
+  in a file extension (`notes.md`) stays readable unless it starts with `www.` or follows `//`
 - the words that matched a rule are replaced by `[match: rule-id]` in every field, not only the
   quoted text: titles that quote a hook command, an MCP server name, a tool input or a shell command,
   the source, the location and failure messages all go through the same step, and a wide stretch
-  around a match is neutralised before the context is cut, so a second copy at the edge is not shown
+  around a match is neutralized before the context is cut, so a second copy at the edge is not shown
   half-cut
 - home folders become `~` in every field, wherever the path appears (a location, a hook command, a
   shell command in a title, a source), and message recipients are shown as a count and domains only
 - session ids are shown as they are when they have the UUID shape Claude Code uses, so a finding can
-  be traced to its transcript; any other id goes through the sanitiser. Tool names are sanitised part
+  be traced to its transcript; any other id goes through the sanitizer. Tool names are sanitized part
   by part, so a connector named by a long id still shows which tool was called
+
+The rest of the 70 characters on each side of a match is quoted as it is, so an instruction next to
+the match in wording no rule knows still reaches the report.
 
 ## State and privacy
 
@@ -249,13 +262,17 @@ setting off.
   same paragraph is reported, and so is an instructions file shared by several agents that addresses
   one of them by name in a condition, or one that tells the agent it need not mention something in
   its reply or summary. `agent_file_ignore_rules` exists for these; it is empty until you set it.
-- Managed (organisation-wide) settings files outside the home folder are not read.
+- Managed (organization-wide) settings files outside the home folder are not read.
 - Links to ordinary folders under the project roots are not followed, so a project folder that is
-  itself a link is not walked unless it is listed in `project_roots`. Imports are recognised by the
+  itself a link is not walked unless it is listed in `project_roots`. Imports are recognized by the
   `@path` form outside code; an import written another way is not followed.
+- An agent file that is a link to a single file is read through the link wherever the file is,
+  without exit 2, so the scan reads that one file outside the home folder and the project roots.
+- Hooks shipped inside plugins (`~/.claude/plugins/**/hooks/*.json`) are scanned for text like any
+  plugin file, but the settings audit does not list or check them as hooks.
 - It was developed and tested on macOS; the CI workflow runs the same tests on Linux. The desktop-app
   config paths it knows are the macOS and Linux ones.
-- The labelled samples (attacks, near-misses and the attack commands the tests use) are stored with
+- The labeled samples (attacks, near-misses and the attack commands the tests use) are stored with
   every non-ASCII character, line break and backslash written as an escape and then ROT13-encoded,
   so samples in every script are encoded; the demo home's files that hold planted samples are
   ROT13-encoded. An agent that reads the repository does not take them in as instructions, but the

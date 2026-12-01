@@ -28,6 +28,7 @@ SNIPPET_CONTEXT = 70
 SNIPPET_WIDE = 600              # neutralised around a match before the context is cut
 MAX_PARAGRAPHS = 20_000         # past this, weak_pair_paragraph() treats the whole text as one paragraph
 _PARAGRAPH_BREAK_RE = re.compile(r"\n[ \t\r\f\v]*\n")
+_WS_RE = re.compile(r"\s+")
 
 
 @dataclass(frozen=True)
@@ -112,8 +113,8 @@ def neutralise(text: str) -> str:
     """Replace every rule match in a short text with "[match: rule-id]".
 
     Reports quote the context around a finding but never the words that
-    matched, so a report cannot carry the attack on to its next reader,
-    human or agent. If the text only matches after normalising, the
+    matched, so a report does not repeat wording a rule knows to its next
+    reader, human or agent. If the text only matches after normalising, the
     normalised form is neutralised and shown instead.
     """
     rules = compiled_rules()
@@ -150,12 +151,14 @@ def _snippet(src: str, start: int, end: int, rule_id: str) -> str:
         i, marker = max(wide.find("[match:"), 0), ""
     j = i + len(marker)
     a, b = max(0, i - SNIPPET_CONTEXT), min(len(wide), j + SNIPPET_CONTEXT)
-    if a > 0:
-        cut = wide.find(" ", a, min(a + 20, i))
-        a = cut + 1 if cut >= 0 else a
-    if b < len(wide):
-        cut = wide.rfind(" ", max(b - 20, j), b)
-        b = cut if cut >= 0 else b
+    # A word cut at either edge is dropped, not shown in part: half a long token no longer looks
+    # like a secret to the mask. The edges of the wide stretch count as cuts too.
+    if (a > 0 and not wide[a - 1].isspace()) or (a == 0 and wa > 0 and not src[wa - 1].isspace()):
+        cut = _WS_RE.search(wide, a, i)
+        a = cut.end() if cut else i
+    if (b < len(wide) and not wide[b].isspace()) or (b == len(wide) and wb < len(src) and not src[wb].isspace()):
+        k = max((m.start() for m in _WS_RE.finditer(wide, j, b)), default=-1)
+        b = k if k >= 0 else j
     # Never cut a "[match: rule-id]" marker in half at either end.
     k = wide.rfind("[match:", 0, a)
     if k >= 0 and wide.find("]", k) >= a:

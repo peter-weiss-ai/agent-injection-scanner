@@ -215,7 +215,8 @@ def run(argv: Optional[Sequence[str]] = None, out=None) -> int:
         print(f"injscan: error: {e}", file=sys.stderr)
         return EXIT_ERROR
     except OSError as e:
-        print(f"injscan: error: {e.strerror or e}: {getattr(e, 'filename', '') or ''}", file=sys.stderr)
+        print(f"injscan: error: {safe_line(e.strerror or e, 160)}: {safe_line(getattr(e, 'filename', '') or '', 200)}",
+              file=sys.stderr)
         return EXIT_ERROR
     except Exception as e:                   # last resort: a scan that stopped early must not look clean
         print(f"injscan: error: unexpected {type(e).__name__} ({safe_line(e, 160, defang_links=False)}); "

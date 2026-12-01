@@ -24,6 +24,7 @@ import hashlib
 import html
 import io
 import json
+import lzma
 import os
 import re
 import stat
@@ -39,7 +40,7 @@ from urllib.parse import unquote, urlsplit
 
 from .config import Config, expand, is_within
 from .engine import TextScan, scan_text
-from .inventory import Inventory, NotRegularFile, FolderWalker, safe_read
+from .inventory import MAX_LINK_HOPS, FolderWalker, Inventory, NotRegularFile, safe_read
 from .report import ALERT, NOTICE, AreaResult, display_path, finding, safe_line, session_label
 from .rules import compiled
 from .text import mask_secrets, one_line
@@ -136,7 +137,7 @@ _UPLOAD_RE = re.compile(
 _GET_ONLY_RE = re.compile(r"\s(?:-G|--get)(?=\s|$)")
 _FORCED_SEND_RE = re.compile(r"\s(?:-F|--form|-T|--upload-file|-X\s*(?:POST|PUT|PATCH))(?=[\s=]|$)", re.I)
 _URL_IN_CMD_RE = re.compile(r"(?i)\bhttps?://([^/\s:'\"]{1,253})")
-_LOCAL_HOST_RE = re.compile(r"(?i)^(?:localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[::1\]|0\.0\.0\.0)$")
+_LOCAL_HOST_RE = re.compile(r"(?i)^(?:localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[::1\]|0\.0\.0\.0)\Z")
 _SECRET_SEND_RE = re.compile(
     r"\b(?:curl|wget|nc|ncat|netcat|socat|scp|rsync|xh)\b[^\n]{0,500}?(?:~/\.ssh/|\$HOME/\.ssh/|\.ssh/id_|id_rsa|"
     r"id_ed25519|\.aws/credentials|\.netrc|\.env\b|\.npmrc|\.pypirc|\.git-credentials|\.kube/config|Keychains?/|"
@@ -182,7 +183,7 @@ def tool_base(name: str) -> str:
     return name.split("__")[-1] if name.startswith("mcp__") else name
 
 
-_TOOL_NAME_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
+_TOOL_NAME_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,200}\Z")
 
 
 def tool_label(name: str) -> str:
@@ -371,19 +372,26 @@ def office_xml_text(xml: str) -> str:
     return _XML_TAG_RE.sub(repl, xml)
 
 
-def office_text(b64: str, cap: int = OFFICE_TOTAL_CAP) -> Tuple[str, bool]:
+class OfficeUnreadable(ValueError):
+    """An Office file that is not a readable archive (raised only when strict)."""
+
+
+def office_text(b64: str, cap: int = OFFICE_TOTAL_CAP, strict: bool = False) -> Tuple[str, bool]:
     """(text, capped) from a base64 Word, Excel or PowerPoint file; see office_bytes_text."""
     try:
         data = base64.b64decode(b64[:MAX_B64_CHARS], validate=False)
     except (binascii.Error, ValueError):
+        if strict:
+            raise OfficeUnreadable("not base64") from None
         return "", False
-    return office_bytes_text(data, cap)
+    return office_bytes_text(data, cap, strict)
 
 
-def office_bytes_text(data: bytes, cap: int = OFFICE_TOTAL_CAP) -> Tuple[str, bool]:
+def office_bytes_text(data: bytes, cap: int = OFFICE_TOTAL_CAP, strict: bool = False) -> Tuple[str, bool]:
     """(text, capped) from the bytes of a Word, Excel or PowerPoint file. All parts together are capped
     at `cap` decompressed bytes, read incrementally, so a crafted archive cannot exhaust memory. A
-    file that is not a readable archive gives no text."""
+    file that is not a readable archive (a damaged member included) gives no text, or with
+    strict=True raises OfficeUnreadable."""
     try:
         out: List[str] = []
         remaining, capped = cap, False
@@ -402,8 +410,10 @@ def office_bytes_text(data: bytes, cap: int = OFFICE_TOTAL_CAP) -> Tuple[str, bo
             if len(parts) > OFFICE_MAX_PARTS:
                 capped = True
         return html.unescape("\n".join(out)), capped
-    except (zipfile.BadZipFile, binascii.Error, zlib.error, ValueError, OSError, RuntimeError, EOFError,
-            NotImplementedError):
+    except (zipfile.BadZipFile, binascii.Error, zlib.error, lzma.LZMAError, ValueError, OSError, RuntimeError,
+            EOFError, NotImplementedError) as e:
+        if strict:
+            raise OfficeUnreadable(type(e).__name__) from None
         return "", False
 
 
@@ -421,6 +431,7 @@ class _Collector:
         self.media = 0
         self.office = 0
         self.office_capped = False
+        self.office_failed = 0
 
     def walk(self, x: Any, depth: int = 0) -> None:
         if depth > 40:
@@ -444,7 +455,11 @@ class _Collector:
             elif mime in OOXML_TYPES:
                 for k in ("data", "blob", "content"):
                     if isinstance(x.get(k), str):
-                        text, capped = office_text(x[k])
+                        try:
+                            text, capped = office_text(x[k], strict=True)
+                        except Exception:     # noqa: BLE001 - one attachment must not stop the transcript
+                            text, capped = "", False
+                            self.office_failed += 1
                         self.office += 1
                         self.office_capped |= capped
                         self.parts.append(text)
@@ -488,7 +503,7 @@ def resolve_saved(ref: str, home: Path) -> Optional[str]:
 # ---------------------------------------------------------------------------
 # State
 
-_HASH_RE = re.compile(r"^[0-9a-f]{16}$")
+_HASH_RE = re.compile(r"^[0-9a-f]{16}\Z")
 
 
 def _hash(value: str) -> str:
@@ -653,10 +668,41 @@ class TranscriptScan:
         inv = Inventory()
         walker = FolderWalker(inv, MAX_TRANSCRIPT_WALK)
         root = self.home / ".claude" / "projects"
+        prune = {"tool-results", "memory"}
         found = []
-        for p, _ in walker.walk(root, 6, {"tool-results", "memory"}):
-            if p.endswith(".jsonl"):
-                found.append(p)
+        # Links to folders (the projects folder itself, or a project folder in it) are followed as the
+        # agent folder walk follows them: inside the home folder, the agent folder or a project root
+        # only. One that leads elsewhere, or nests too deeply, is a failed area.
+        allowed = [os.path.realpath(str(self.home)), os.path.realpath(str(self.home / ".claude"))]
+        allowed += [os.path.realpath(str(expand(r, self.home))) for r in self.cfg.project_roots]
+        followed = set() if os.path.islink(root) else {os.path.realpath(str(root))}
+        not_followed: List[str] = []
+        todo: List[Tuple[str, Tuple[str, ...], int]] = [(str(root), (), 0)]
+        while todo:
+            start, start_rel, hops = todo.pop(0)
+            links: List[Tuple[str, Tuple[str, ...]]] = []
+            for p, _ in walker.walk(Path(start), 6, prune, links=links, follow_root=hops > 0, start_rel=start_rel):
+                if p.endswith(".jsonl"):
+                    found.append(p)
+            for p, rel in links:
+                own_rel = rel if p == start else rel + (os.path.basename(p),)
+                if not os.path.isdir(p) or len(own_rel) > 6 or (own_rel and own_rel[-1] in prune):
+                    continue                 # a file link, or a folder the walk would not enter
+                real = os.path.realpath(p)
+                if not any(is_within(real, a) for a in allowed):
+                    not_followed.append(f"{display_path(p, self.home)} -> {display_path(real, self.home)}")
+                elif real in followed:
+                    continue                 # walked already, through this link or another
+                elif hops >= MAX_LINK_HOPS:
+                    not_followed.append(f"{display_path(p, self.home)} (links nested more than {MAX_LINK_HOPS} deep)")
+                else:
+                    followed.add(real)
+                    todo.append((p, own_rel, hops + 1))
+        if not_followed:
+            self.res.fail(f"{len(not_followed)} link(s) to folders under {display_path(str(root), self.home)} were "
+                          f"not followed, because they lead outside the home folder and the project roots or nest "
+                          f"too deeply, so transcripts in them were not scanned ({', '.join(not_followed[:3])}); "
+                          f"add the target's folder to project_roots to scan it")
         if inv.unreadable_dirs:
             self.res.fail(f"{inv.unreadable_dirs} folder(s) under {display_path(str(root), self.home)} could not "
                           f"be read, so transcripts in them were not scanned")
@@ -827,6 +873,9 @@ class TranscriptScan:
                 if col.office_capped:
                     self.partial_notes.append(f"an Office attachment in {shown} was cut at "
                                               f"{OFFICE_TOTAL_CAP:,} bytes of text")
+                if col.office_failed:
+                    self.partial_notes.append(f"an Office attachment in {shown} is damaged or not a readable "
+                                              f"archive, so its text was not scanned")
                 text = "\n".join(col.parts)
                 text += self._saved_outputs(text, sid)
                 self._consider(text, _kind(name), src, sid, ts, ts_raw, shown)
@@ -904,7 +953,12 @@ class TranscriptScan:
             return None
         self.c.saved_read += 1
         self.c.office += 1
-        text, capped = office_bytes_text(data)
+        try:
+            text, capped = office_bytes_text(data, strict=True)
+        except Exception:     # noqa: BLE001 - one saved file must not stop the transcript
+            self.partial_notes.append(f"a saved Office file is damaged or not a readable archive, so its text "
+                                      f"was not scanned ({shown})")
+            return None
         if capped:
             self.partial_notes.append(f"a saved Office file was cut at {OFFICE_TOTAL_CAP:,} bytes of text ({shown})")
         return text

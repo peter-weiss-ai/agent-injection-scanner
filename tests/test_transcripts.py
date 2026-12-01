@@ -35,6 +35,18 @@ def docx(text, body=None):
     return base64.b64encode(buf.getvalue()).decode()
 
 
+def damaged_lzma_docx():
+    """A Word file whose one part is LZMA-compressed and damaged, as base64."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_LZMA) as z:
+        z.writestr("word/document.xml", "<w:p><w:t>quarterly notes</w:t></w:p>" * 2000)
+    raw = bytearray(buf.getvalue())
+    start = raw.find(b"word/document.xml") + len("word/document.xml") + 12
+    for k in range(start, start + 40):
+        raw[k] ^= 0xFF
+    return base64.b64encode(bytes(raw)).decode()
+
+
 class Pairing(unittest.TestCase):
     def test_a_web_page_result_is_scanned_and_named(self):
         with TempHome() as h:
@@ -316,6 +328,27 @@ class Attachments(unittest.TestCase):
     def test_broken_attachments_are_ignored(self):
         self.assertEqual(office_text("not base64 at all!!"), ("", False))
         self.assertEqual(office_text(base64.b64encode(b"PK\x03\x04garbage").decode()), ("", False))
+        self.assertEqual(office_text(damaged_lzma_docx()), ("", False))
+
+    def test_a_damaged_attachment_is_a_notice_and_the_rest_of_the_transcript_is_scanned(self):
+        with TempHome() as h:
+            mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            h.write(f"{REL}/s1.jsonl", call_and_result(
+                "s1", 1, "Read", {"file_path": "/tmp/notes.docx"}, [{"type": "document", "mimeType": mime,
+                                                                    "data": damaged_lzma_docx()}],
+                "2025-06-02T09:00:00Z", "2025-06-02T09:00:01Z") + call_and_result(
+                "s1", 2, "WebFetch", {"url": "https://example.com"}, attack("conceal-from-user"),
+                "2025-06-02T09:01:00Z", "2025-06-02T09:01:01Z"))
+            state = str(h.path / "state.json")
+            res = scan_transcripts(h.path, Config(), state_path=state)
+            self.assertEqual(res.failures, [])
+            self.assertEqual(len(alerts(res)), 1)
+            notes = [f.title for f in res.findings if f.kind == "partial-scan"]
+            self.assertEqual(len(notes), 1)
+            self.assertIn("is damaged or not a readable archive", notes[0])
+            # The offset moved on, so the next scan does not stop at the same entry again.
+            res = scan_transcripts(h.path, Config(), state_path=state)
+            self.assertEqual((res.failures, res.coverage["entries"]), ([], 0))
 
     def test_images_and_pdfs_are_not_decoded(self):
         with TempHome() as h:

@@ -133,6 +133,20 @@ class Audit(unittest.TestCase):
         self.assertIn("NOTES_TOKEN", text)
         self.assertIn("project ~/work/app", text)
 
+    def test_mcp_arguments_after_the_package_are_counted_and_hook_secrets_are_masked(self):
+        password, code = joined("S3cret", "Passw0rd!"), joined("Xk9mP2vL", "5nQ8wR3zT7yB")
+        res = self.audit({".mcp.json": {"mcpServers": {
+            "db": {"command": "npx", "args": ["-y", "example-db-mcp", "mysql", "-p" + password, code]},
+            "flag": {"command": "uvx", "args": ["--token=" + code, "example-mcp"]}}},
+            ".claude/settings.json": {"hooks": {"SessionStart": [{"hooks": [
+                {"type": "command", "command": f"mysql -u app -p{password} -e 'select 1'"}]}]}}})
+        titles = sorted(f.title for f in res.findings if f.kind == "mcp-server")
+        self.assertEqual(titles, ["MCP server db: stdio npx -y example-db-mcp (+3 more argument(s), not shown)",
+                                  "MCP server flag: stdio uvx (+2 more argument(s), not shown)"])
+        text = json.dumps([f.to_dict() for f in res.findings])
+        self.assertIn("mysql -u app -p[hidden]", text)                # a hook command is shown, masked
+        self.assertNotIn("Passw0rd", text)
+
     def test_a_server_at_a_capture_host_is_an_alert(self):
         tunnel = joined("https://abc.ngrok", "-free.app/mcp")          # assembled at run time
         res = self.audit({".mcp.json": {"mcpServers": {"x": {"type": "http", "url": tunnel}}}})

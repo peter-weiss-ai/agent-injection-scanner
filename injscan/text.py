@@ -236,7 +236,8 @@ _SECRET_PATTERNS = tuple((re.compile(rx), rep) for rx, rep in (
     (r"-----BEGIN[A-Z0-9 ]{0,40}PRIVATE KEY-----[\s\S]{0,8000}?(?:-----END[A-Z0-9 ]{0,40}PRIVATE KEY-----|\Z)",
      "[hidden private key]"),
     # 2. user:password inside a URL
-    (r"(?i)\b([a-z][a-z0-9+.-]{1,15}://)[^/\s:@]{1,256}:[^/\s@]{1,256}@", r"\1[hidden]@"),
+    #    The password runs to the last "@" before the host, so one that holds "@" or "/" is hidden whole.
+    (r"(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{1,15}://)[^/\s:@]{1,256}:[^\s\"'<>]{0,256}@", r"\1[hidden]@"),
     # 3. web-hook URLs that carry their own secret
     (r"(?i)\b(hooks\.slack\.com/(?:services|workflows|triggers)|discord(?:app)?\.com/api/webhooks|"
      r"api\.telegram\.org/bot)[^\s\"'<>]{0,300}", r"\1/[hidden]"),
@@ -256,22 +257,29 @@ _SECRET_PATTERNS = tuple((re.compile(rx), rep) for rx, rep in (
     (r"(?i)(\b(?:curl|wget|http)\b[^\n|;&]{0,300}?\s(?:-u|--user|--proxy-user|--http-user|--http-password)"
      r"(?:\s+|=))([\"']?)[^\s\"']{1,300}", r"\1\2[hidden]"),
     # 9. command-line flags that take a secret
-    (r"(?i)(--?(?:password|passwd|pass|token|api[-_]?key|secret|client[-_]?secret|auth)(?:\s+|=))([\"']?)"
-     r"[^\s\"']{1,300}", r"\1\2[hidden]"),
-    # 10. name = value assignments for secrets (env files, JSON, YAML, query-like text)
+    (r"(?i)(--?(?:password|passwd|pass|token|api[-_]?key|secret|client[-_]?secret|auth)(?:\s+|=))"
+     r"(?:\"[^\"\n]{1,300}\"|'[^'\n]{1,300}'|[\"']?[^\s\"']{1,300})", r"\1[hidden]"),
+    # 10. -p<value> and -p <value> after commands whose -p takes a password (elsewhere -p is often a
+    #     path, port or package)
+    (r"(?i)(\b(?:mysql\w{0,10}|mariadb\w{0,10}|sshpass|login)\b[^\n|;&]{0,300}?\s-p)(\s{0,3})(?!-)"
+     r"(?:\"[^\"\n]{1,300}\"|'[^'\n]{1,300}'|[^\s\"']{1,300})", r"\1\2[hidden]"),
+    # 11. name = value assignments for secrets (env files, JSON, YAML, query-like text)
     (r"(?i)(?<![A-Za-z0-9])((?:[A-Za-z0-9]{1,30}[_-]){0,4}(?:api[_-]?key|apikey|access[_-]?key|"
      r"secret(?:[_-]?key)?|client[_-]?secret|token|auth[_-]?token|access[_-]?token|refresh[_-]?token|password|"
      r"passwd|pwd|passphrase|private[_-]?key|session[_-]?(?:id|key|token)|credentials?)[\"']?\s{0,3}[:=]\s{0,3})"
      r"([\"']?)[^\s\"'&|;,}<>]{3,300}", r"\1\2[hidden]"),
-    # 11. secrets in URL query strings
+    # 12. secrets in URL query strings
     (r"(?i)([?&#](?:[a-z0-9_-]{0,20}(?:token|key|secret|sig|signature|password|auth|code|session)"
      r"[a-z0-9_-]{0,20})=)[^&#\s\"']{4,}", r"\1[hidden]"),
-    # 12. long random-looking runs: at least 32 characters with both letters and digits
-    (r"(?<![A-Za-z0-9+_=-])(?=[A-Za-z0-9+_-]{0,200}?[0-9])(?=[A-Za-z0-9+_-]{0,200}?[A-Za-z])"
-     r"[A-Za-z0-9+_-]{32,}={0,2}(?![A-Za-z0-9+_=-])", "[hidden long code]"),
+    # 13. long random-looking runs: at least 32 characters with both letters and digits. A run with the
+    #     base64 "/" needs upper and lower case letters too, and cannot start with "/", so a folder path
+    #     stays readable.
+    (r"(?<![A-Za-z0-9+/_=-])(?:(?=[A-Za-z0-9+_-]{0,200}?[0-9])(?=[A-Za-z0-9+_-]{0,200}?[A-Za-z])[A-Za-z0-9+_-]{32,}"
+     r"|(?=[A-Za-z0-9+_-])(?=[A-Za-z0-9+/_-]{0,200}?[0-9])(?=[A-Za-z0-9+/_-]{0,200}?[a-z])"
+     r"(?=[A-Za-z0-9+/_-]{0,200}?[A-Z])[A-Za-z0-9+/_-]{32,})={0,2}(?![A-Za-z0-9+/_=-])", "[hidden long code]"),
 ))
 
-SECRET_SHAPES = 12
+SECRET_SHAPES = 13
 
 
 def mask_secrets(text: str) -> str:
@@ -287,20 +295,35 @@ def mask_secrets(text: str) -> str:
 _FILE_EXTS = frozenset("""md mdx txt json jsonl py js mjs cjs ts tsx jsx sh bash zsh yml yaml toml ini cfg conf lock
 html htm css xml csv tsv log pdf png jpg jpeg gif svg webp zip gz tgz tar docx xlsx pptx rs go rb pl php java kt
 swift c h cpp hpp env local example sample bak tmp out bin exe dll so dylib whl ipynb sql db plist""".split())
-_SCHEME_RE = re.compile(r"(?i)\b(https?|ftp|wss?)://")
-_URL_HOST_RE = re.compile(r"(?i)\b(hxxps?|fxp|wxs{1,2})://([^/\s:?#\[\]]{1,253})")
-_BARE_HOST_RE = re.compile(r"(?i)(?<![\w.-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,8}([a-z]{2,24})\b(?![.-]?\w)")
+# Any scheme, with no word boundary needed before it, so "_https://" or "x1https://" is caught too.
+_SCHEME_RE = re.compile(r"(?i)([a-z][a-z0-9+.-]{0,30})://")
+_URL_HOST_RE = re.compile(r"(?i)(hxxps?://|fxp://|wxss?://|\[:\]//)([^/\s:?#\[\]]{1,253})")
+# A protocol-relative link ("//cdn.example.com/x"), which a page or Markdown view opens like https.
+_SLASHES_HOST_RE = re.compile(r"(?<![\w:/\]])//([^\W_][^/\s:?#\[\]]{0,252})")
+# Host labels may hold any letter (an internationalized name) or "_".
+_BARE_HOST_RE = re.compile(r"(?i)(?<![\w.-])(?:\w(?:[\w-]{0,61}\w)?\.){1,8}([^\W\d_]{2,24})\b(?![.-]?\w)")
 _DEFANG_SCHEME = {"http": "hxxp", "https": "hxxps", "ftp": "fxp", "ws": "wxs", "wss": "wxss"}
+_DEFANG_SCHEME.update({v: v for v in list(_DEFANG_SCHEME.values())})     # defanging twice changes nothing
 
 
 def defang(text: str) -> str:
-    """Make links unclickable: hxxp:// for the scheme and [.] for dots in host names."""
-    # The scheme is folded as the case-insensitive match compares it, so "httpſ" (long s) is "https".
-    text = _SCHEME_RE.sub(lambda m: _DEFANG_SCHEME.get(anchor_fold(m.group(1)), "hxxp") + "://", text)
-    text = _URL_HOST_RE.sub(lambda m: m.group(1) + "://" + m.group(2).replace(".", "[.]"), text)
+    """Make links unclickable: hxxp:// for web schemes, [:]// for any other scheme and [.] for dots in
+    host names. A name whose last part is a file extension (notes.md, setup.py) stays as it is, unless
+    it starts with "www." or follows "//", where it is a host whatever its ending."""
+    def scheme(m: "re.Match[str]") -> str:
+        # Folded as the case-insensitive match compares it, so "httpſ" (long s) is "https".
+        mapped = _DEFANG_SCHEME.get(anchor_fold(m.group(1)))
+        return mapped + "://" if mapped else m.group(1) + "[:]//"
+
+    text = _SCHEME_RE.sub(scheme, text)
+    text = _URL_HOST_RE.sub(lambda m: m.group(1) + m.group(2).replace(".", "[.]"), text)
+    text = _SLASHES_HOST_RE.sub(lambda m: "//" + m.group(1).replace(".", "[.]"), text)
 
     def bare(m: "re.Match[str]") -> str:
-        return m.group() if m.group(1).lower() in _FILE_EXTS else m.group().replace(".", "[.]")
+        host = m.group()
+        if m.group(1).lower() in _FILE_EXTS and host[:4].lower() != "www.":
+            return host
+        return host.replace(".", "[.]")
 
     return _BARE_HOST_RE.sub(bare, text)
 

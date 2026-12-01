@@ -13,7 +13,8 @@ settings.json) is read through the link, because the agent follows it too,
 and is shown as "link -> target".
 
 Links to folders: where the agent looks for its files (under the agent folder,
-or a project's .claude folder), a link to a folder is followed, because the
+the projects folder and each project folder in it included, or a project's
+.claude folder), a link to a folder is followed, because the
 agent follows it too, as long as its target is inside the home folder, the
 agent folder or a configured project root; nested links are followed up to
 MAX_LINK_HOPS deep and a folder is walked once. Other links to folders under
@@ -25,8 +26,9 @@ instruction files, with the same limits.
 
 Fail closed: a folder under the agent folder that cannot be read, a walk that
 runs out of its entry budget, a link to a folder under the agent folder that
-leaves the allowed folders, and an import that cannot be read or leaves them
-are failed areas (exit code 2).
+leaves the allowed folders, an import that cannot be read or leaves them, and
+an instruction file with more imports than MAX_IMPORTS_PER_FILE are failed
+areas (exit code 2).
 """
 from __future__ import annotations
 
@@ -209,15 +211,20 @@ class FolderWalker:
             queue.extend(subdirs)
 
 
-def list_subdirs(folder: Path, inv: Inventory, unreadable: Optional[List[str]] = None) -> List[Path]:
+def list_subdirs(folder: Path, inv: Inventory, unreadable: Optional[List[str]] = None,
+                 links: Optional[List[Path]] = None) -> List[Path]:
     """Real (non-symlink) sub-folders of a folder, sorted by name. A folder that exists but cannot
-    be listed is added to `unreadable` when a list is given."""
+    be listed is added to `unreadable` when a list is given; links to folders are added to `links`
+    when a list is given, and counted as skipped otherwise."""
     out = []
     try:
         with os.scandir(folder) as it:
             for e in sorted(it, key=lambda e: e.name):
                 if e.is_symlink():
-                    inv.skipped_symlinks += 1
+                    if links is not None and _is_folder_link(e.path):
+                        links.append(Path(e.path))
+                    else:
+                        inv.skipped_symlinks += 1
                 elif e.is_dir(follow_symlinks=False):
                     out.append(Path(e.path))
     except (FileNotFoundError, NotADirectoryError):
@@ -265,16 +272,17 @@ def _prose(text: str) -> str:
     return "\n".join(out)
 
 
-def import_paths(text: str) -> List[str]:
-    """The "@path" imports of an instruction file, in order, without trailing punctuation."""
-    out = []
+def import_paths(text: str) -> Tuple[List[str], bool]:
+    """The "@path" imports of an instruction file, in order, without trailing punctuation, and whether
+    there were more than MAX_IMPORTS_PER_FILE (only that many are returned)."""
+    out: List[str] = []
     for m in _IMPORT_RE.finditer(_prose(text)):
         spec = m.group(1).rstrip(".,;:!?")
         if spec and spec not in out:
+            if len(out) >= MAX_IMPORTS_PER_FILE:
+                return out, True
             out.append(spec)
-        if len(out) >= MAX_IMPORTS_PER_FILE:
-            break
-    return out
+    return out, False
 
 
 def build_inventory(home: Path, cfg: Config) -> Inventory:
@@ -292,6 +300,16 @@ def build_inventory(home: Path, cfg: Config) -> Inventory:
 
     def inside_allowed(real: str) -> bool:
         return any(is_within(real, a) for a in allowed)
+
+    def link_allowed(path: str) -> bool:
+        """True for a link to a folder inside the allowed folders; one that leads outside them is
+        recorded as a problem (a failed area)."""
+        real = os.path.realpath(path)
+        if inside_allowed(real):
+            return True
+        inv.skipped_symlinks += 1
+        agent_link_problems.append(f"{display_path(path, home)} -> {display_path(real, home)}")
+        return False
 
     def add(path: str, category: str, scan: bool = True, why_not: str = "", imported_by: str = "",
             any_type: bool = False) -> Optional[AgentFile]:
@@ -370,8 +388,19 @@ def build_inventory(home: Path, cfg: Config) -> Inventory:
         walk_agent(agent_dir / sub, 8, category, {".git", "node_modules"})
     walk_agent(agent_dir / "scheduled-tasks", 4, "scheduled-tasks")
     walk_agent(agent_dir / "plugins", 10, "plugins", {".git", "node_modules", "__pycache__"})
-    for slug in list_subdirs(agent_dir / "projects", inv, agent_walker.unreadable):
-        walk_agent(slug / "memory", 6, "memory")
+    # The projects folder and the project folders in it may be links too (moved to another disk,
+    # for example): followed when they stay inside the allowed folders, a failed area otherwise.
+    projects = agent_dir / "projects"
+    projects_linked = os.path.islink(projects)
+    if not projects_linked or link_allowed(str(projects)):
+        inv.folder_links_followed += projects_linked
+        slug_links: List[Path] = []
+        for slug in list_subdirs(projects, inv, agent_walker.unreadable, slug_links):
+            walk_agent(slug / "memory", 6, "memory")
+        for slug in slug_links:
+            if link_allowed(str(slug)):
+                inv.folder_links_followed += 1
+                walk_agent(slug / "memory", 6, "memory")
 
     # Files in the home folder itself.
     add(str(home / "CLAUDE.md"), "instructions")
@@ -424,7 +453,7 @@ def build_inventory(home: Path, cfg: Config) -> Inventory:
     for root in cfg.project_roots:
         walk_project(expand(root, home))
 
-    import_problems = _follow_imports(inv, home, cfg, add, inside_allowed)
+    import_problems, too_many_imports = _follow_imports(inv, home, cfg, add, inside_allowed)
 
     if agent_walker.unreadable:
         inv.failures.append(f"{len(agent_walker.unreadable)} place(s) where the agent keeps its files could not be "
@@ -443,6 +472,11 @@ def build_inventory(home: Path, cfg: Config) -> Inventory:
         examples = ", ".join(import_problems[:MAX_EXAMPLES])
         inv.failures.append(f"{len(import_problems)} import(s) in instruction files could not be scanned ({examples}); "
                             f"an import outside the home folder is scanned once its folder is in project_roots")
+    if too_many_imports:
+        examples = ", ".join(too_many_imports[:MAX_EXAMPLES])
+        inv.failures.append(f"{len(too_many_imports)} instruction file(s) have more than {MAX_IMPORTS_PER_FILE} "
+                            f"imports, and only the first {MAX_IMPORTS_PER_FILE} were followed, so the rest were "
+                            f"not scanned ({examples})")
     if project_walker.exhausted:
         inv.failures.append(f"the project folder walk stopped after {cfg.max_walk_entries:,} entries "
                             f"(max_walk_entries), so agent files in the rest of the project roots were not "
@@ -461,11 +495,14 @@ def build_inventory(home: Path, cfg: Config) -> Inventory:
     return inv
 
 
-def _follow_imports(inv: Inventory, home: Path, cfg: Config, add, inside_allowed) -> List[str]:
+def _follow_imports(inv: Inventory, home: Path, cfg: Config, add,
+                    inside_allowed) -> Tuple[List[str], List[str]]:
     """Add the files that instruction files import, up to MAX_IMPORT_HOPS deep. Returns the imports that
-    could not be scanned (unreadable, or outside the allowed folders), for a failed area. An import
-    whose target does not exist is only counted: the agent cannot load it either."""
+    could not be scanned (unreadable, or outside the allowed folders) and the files with more than
+    MAX_IMPORTS_PER_FILE imports, for a failed area. An import whose target does not exist is only
+    counted: the agent cannot load it either."""
     problems: List[str] = []
+    too_many: List[str] = []
     queue = deque((f, 0) for f in list(inv.files) if f.category == "instructions")
     while queue:
         f, hops = queue.popleft()
@@ -478,7 +515,10 @@ def _follow_imports(inv: Inventory, home: Path, cfg: Config, add, inside_allowed
         text, _ = _decode(data)
         base = os.path.dirname(f.seen_as or f.path)
         importer = display_path(f.seen_as or f.path, home)
-        for spec in import_paths(text):
+        specs, capped = import_paths(text)
+        if capped:
+            too_many.append(importer)
+        for spec in specs:
             if spec.startswith("~/") or spec == "~":
                 target = str(expand(spec, home))
             elif spec.startswith("/"):
@@ -505,7 +545,7 @@ def _follow_imports(inv: Inventory, home: Path, cfg: Config, add, inside_allowed
             if new is not None:
                 inv.imports_followed += 1
                 queue.append((new, hops + 1))
-    return problems
+    return problems, too_many
 
 
 def _cap(s: str) -> str:

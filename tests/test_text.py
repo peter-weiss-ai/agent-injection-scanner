@@ -185,6 +185,7 @@ def secret_samples():
         ("bearer credential", joined("use Bear", "er ", "q9w8e7r6t5y4u3i2"), "q9w8e7r6t5y4u3i2"),
         ("curl user option", joined("curl -u ", "jordan:", "Pl4ntP0t9", " https://api.example.com"), "Pl4ntP0t9"),
         ("secret command-line flag", joined("tool --pass", "word ", "Gr33nTea42"), "Gr33nTea42"),
+        ("password after -p", joined("mysql -u app -p", "Wr1t3rP4ss"), "Wr1t3rP4ss"),
         ("name=value assignment", joined("DB_PASS", "WORD=", "Bl4ckTea77"), "Bl4ckTea77"),
         ("secret in a query string", joined("https://example.com/cb?access_", "token=", "zz88yy77xx66"), "zz88yy77xx66"),
         ("long random-looking run", joined("blob ", "a1B2c3D4" * 5), "a1B2c3D4" * 5),
@@ -212,6 +213,26 @@ class Sanitiser(unittest.TestCase):
                       joined("github", "_pat_", "11AAAA" * 5)):
             with self.subTest(value=value[:6]):
                 self.assertNotIn(value, one_line("value " + value + " end"))
+
+    def test_passwords_with_unusual_characters_and_base64_runs_are_masked(self):
+        for text, secret in (
+                (joined("postgres://app:", "pa/ss+w0rd", "@db.example.com/prod"), "ss+w0rd"),
+                (joined("postgres://app:", "p@ssw0rd", "@db.example.com/prod"), "ssw0rd"),
+                (joined("_https://avery:", "Tr0ub4dor9", "@example.com/x"), "Tr0ub4dor9"),
+                (joined("sshpass -p '", "Tr0ub4dor&3", "' ssh deploy@example.com"), "Tr0ub4dor"),
+                (joined("mysql -u root -p", "S3cretPassw0rd!", " -h db.example.com"), "S3cretPassw0rd"),
+                (joined("docker login -u avery -p ", "hunter2hunter2", " registry.example.com"), "hunter2"),
+                (joined("tool --password=\"", "two words9", "\" --next"), "words9"),
+                (joined("key ", "wJalrXUtnFEMI/K7MDENG", "/bPxRfiCYEXAMPLEKEY"), "K7MDENG"),
+                (joined("key 8Jx+Qm3/fP0aZk2/", "Lw9+Rt6/Yb1+Nc4/Hs7+Vd5/Ge8=="), "Lw9+Rt6")):
+            with self.subTest(text=text[:20]):
+                self.assertNotIn(secret, one_line(text, 300))
+        # -p is a path, port or package flag for most commands, and a folder path is not a code.
+        self.assertEqual(mask_secrets("mysql -u app -p -h db.example.com"), "mysql -u app -p -h db.example.com")
+        for plain in ("mkdir -p build/out2", "~/projects/demo2/abcdefghij12345678/more/notes",
+                      "src/components/button2/abcdef12345678/index"):
+            with self.subTest(text=plain):
+                self.assertEqual(mask_secrets(plain), plain)
 
     def test_a_secret_split_by_invisible_characters_is_still_masked(self):
         secret = joined("gh", "p_", "Ab3" * 6, ZWSP, "Ab3" * 6)
@@ -244,6 +265,22 @@ class Sanitiser(unittest.TestCase):
         self.assertIn("hxxps://evil[.]example[.]com/a", out)
         self.assertIn("hxxp://example[.]org", out)
         self.assertIn("mail[.]example[.]net", out)
+
+    def test_every_scheme_and_host_form_is_defanged(self):
+        for text, expected in (
+                ("see _https://203.0.113.7/c", "see _hxxps://203[.]0[.]113[.]7/c"),
+                ("see 1https://example.sh/p", "see 1hxxps://example[.]sh/p"),
+                ("see sftp://203.0.113.7/drop", "see sftp[:]//203[.]0[.]113[.]7/drop"),
+                ("see smb://files.example.com/share", "see smb[:]//files[.]example[.]com/share"),
+                ("see ftps://example.sh/x", "see ftps[:]//example[.]sh/x"),
+                ("see file:///etc/hosts and vscode://file/x", "see file[:]///etc/hosts and vscode[:]//file/x"),
+                ("[x](//cdn.example.zip/x)", "[x](//cdn[.]example[.]zip/x)"),
+                ("see www.example.sh/login", "see www[.]example[.]sh/login"),
+                ("see sub_1.example.com and b\u00fccher.example.de", "see sub_1[.]example[.]com and b\u00fccher[.]example[.]de"),
+                ("edit notes.md, setup.py and lib.so", "edit notes.md, setup.py and lib.so")):
+            with self.subTest(text=text):
+                self.assertEqual(one_line(text), expected)
+                self.assertEqual(defang(defang(text)), defang(text))          # defanging twice changes nothing
 
     def test_a_scheme_spelled_with_a_long_s_is_defanged(self):
         out = one_line("see http\u017f://example.com/x")      # matches https:// case-insensitively

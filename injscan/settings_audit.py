@@ -6,8 +6,10 @@ agent's connections, helper commands, the switch that enables every
 project's MCP servers, and every configured MCP server.
 
 Values are never printed: environment variables are named without their
-value (a proxy shows its host only), MCP servers show their command and
-arguments through the sanitiser, and their env and headers are left out.
+value (a proxy shows its host only), an MCP server shows its command and
+package or script name and only the number of its other arguments, and its
+env and headers are left out. Hook and helper commands are shown whole,
+through the sanitiser, which masks anything shaped like a secret.
 A file that cannot be parsed, or has an unexpected shape, is reported as a
 failed area rather than skipped.
 """
@@ -322,6 +324,9 @@ def _command_risky(cmd: str) -> List[str]:
     return [reason for _, reason in command_risks(cmd)]
 
 
+_PLAIN_FLAG_RE = re.compile(r"(?:-[A-Za-z]|--[A-Za-z][A-Za-z-]{0,30})\Z")     # -y, --stdio; no value
+
+
 def _server_desc(sv: Any) -> str:
     if not isinstance(sv, dict):
         return "unexpected format"
@@ -329,8 +334,20 @@ def _server_desc(sv: Any) -> str:
     parts = [kind]
     if sv.get("command"):
         parts.append(str(sv["command"]))
-        args = sv.get("args") if isinstance(sv.get("args"), list) else []
-        parts.extend(str(a) for a in args[:6])
+        args = [str(a) for a in sv["args"]] if isinstance(sv.get("args"), list) else []
+        # Plain flags up to the first other argument (the package or script), then only a count: the
+        # rest can hold a password or a connection string.
+        shown: List[str] = []
+        for a in args:
+            if _PLAIN_FLAG_RE.match(a):
+                shown.append(a)
+                continue
+            if not a.startswith("-"):        # a flag with a value attached is not shown
+                shown.append(a)
+            break
+        parts.extend(shown)
+        if len(args) > len(shown):
+            parts.append(f"(+{len(args) - len(shown)} more argument(s), not shown)")
     if isinstance(sv.get("url"), str):
         try:
             host = urlsplit(sv["url"]).hostname or "?"

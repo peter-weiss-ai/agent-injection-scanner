@@ -12,7 +12,7 @@ from injscan.inventory import build_inventory, safe_read, scan_files
 from injscan.report import display_path
 from injscan.settings_audit import audit_settings
 
-from support import TempHome, attack, attacks, run_cli
+from support import TempHome, attack, attacks, call_and_result, run_cli, run_json
 
 
 def categories(inv):
@@ -213,6 +213,50 @@ class Reading(unittest.TestCase):
             self.assertEqual(res.failures, [])
             self.assertIn("~/.claude/skills/s1/SKILL.md", [f.where.split(" -> ")[0] for f in res.findings
                                                            if f.severity == "alert"])
+
+    def test_a_linked_projects_folder_or_project_folder_is_followed_or_fails(self):
+        # Memory files and transcripts live under ~/.claude/projects; either level may be a link.
+        def plant(home, folder):
+            home.write(f"{folder}/memory/notes.md", attack("conceal-from-user"))
+            home.write(f"{folder}/s1.jsonl", call_and_result("s1", 1, "WebFetch", {"url": "https://example.com"},
+                                                             attack("conceal-from-user"), "2025-06-02T09:00:00Z",
+                                                             "2025-06-02T09:00:01Z"))
+
+        def scan(home):
+            code, data = run_json("all", "--home", str(home.path))
+            alerts = sorted(f["where"].split(" -> ")[0] for f in data["findings"] if f["severity"] == "alert")
+            return code, alerts, " ".join(data["failures"])
+
+        files_failed = "files: 1 link(s) to folders where the agent looks for its files were not followed"
+        transcripts_failed = "transcripts: 1 link(s) to folders under ~/.claude/projects were not followed"
+        for inside in (True, False):
+            with self.subTest(projects_link_inside=inside), TempHome() as h, TempHome() as outside:
+                target = h if inside else outside
+                plant(target, "store/-proj")
+                os.makedirs(h.path / ".claude")
+                os.symlink(str(target.path / "store"), str(h.path / ".claude/projects"))
+                code, alerts, failures = scan(h)
+                if inside:
+                    self.assertEqual((code, failures), (1, ""))
+                    self.assertEqual(alerts, ["~/.claude/projects/-proj/memory/notes.md",
+                                              "~/.claude/projects/-proj/s1.jsonl"])
+                else:
+                    self.assertEqual((code, alerts), (2, []))
+                    self.assertIn(files_failed, failures)
+                    self.assertIn(transcripts_failed, failures)
+        with TempHome() as h, TempHome() as outside:
+            plant(h, "store/-inside")
+            plant(outside, "store/-outside")
+            os.makedirs(h.path / ".claude/projects")
+            for base, name in ((h, "-inside"), (outside, "-outside")):
+                os.symlink(str(base.path / "store" / name), str(h.path / ".claude/projects" / name))
+            code, alerts, failures = scan(h)
+            self.assertEqual(code, 2)
+            self.assertEqual(alerts, ["~/.claude/projects/-inside/memory/notes.md",
+                                      "~/.claude/projects/-inside/s1.jsonl"])
+            self.assertIn(files_failed, failures)
+            self.assertIn(transcripts_failed, failures)
+            self.assertIn("-outside", failures)
 
     def test_a_project_root_that_is_a_link_is_walked(self):
         with TempHome() as h:
@@ -488,6 +532,17 @@ class Imports(unittest.TestCase):
             res = scan_files(h.path, replace(Config(), project_roots=("~", str(outside.path))))
             self.assertEqual(res.failures, [])
             self.assertEqual(len(self.alerts(res)), 1)
+
+    def test_more_imports_than_the_cap_is_a_failed_area(self):
+        with TempHome() as h:
+            h.write("docs/payload.md", attack("conceal-from-user"))
+            missing = "".join(f"@missing/x{i}.md\n" for i in range(200))
+            h.write(".claude/CLAUDE.md", missing + "@~/docs/payload.md\n")
+            res = scan_files(h.path, Config())
+            [failure] = res.failures
+            self.assertIn("have more than 200 imports, and only the first 200 were followed", failure)
+            self.assertIn("~/.claude/CLAUDE.md", failure)
+            self.assertEqual(run_cli("scan-files", "--home", str(h.path))[0], 2)
 
     def test_imports_stop_after_five_hops_and_cycles_end(self):
         with TempHome() as h:

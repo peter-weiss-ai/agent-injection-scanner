@@ -183,6 +183,12 @@ class ExitCodes(unittest.TestCase):
         self.assertIn("injscan: error: unexpected RuntimeError", err)
         self.assertIn("~/notes", err)
         self.assertNotIn("avery", err)
+        # A file error names the file through the same sanitizer.
+        crash = OSError(2, "No such file", f"{home_dir('home', 'avery')}/x\nsecond line www.example.com")
+        with TempHome() as h, mock.patch("injscan.cli.audit_settings", side_effect=crash):
+            code, out, err = run_cli("all", "--home", str(h.path))
+        self.assertEqual(code, 2)
+        self.assertEqual(err, "injscan: error: No such file: ~/x second line www[.]example[.]com\n")
 
     def test_a_server_url_that_cannot_be_parsed_does_not_stop_the_scan(self):
         with TempHome() as h:
@@ -256,8 +262,14 @@ class ReportFields(unittest.TestCase):
             self.assertNotIn(name, fields)
         self.assertIn("scp ~/q3.xlsx backup:/srv", f.title)
         self.assertEqual(f.where, "~/.claude/projects/p/s1.jsonl")
-        self.assertEqual(f.source, "file://~/page.html")
+        self.assertEqual(f.source, "file[:]//~/page.html")
         self.assertEqual(f.text, "saved to ~/out.txt and \"~\"")
+        # A folder named like a web address is defanged in where too. A session id is shown as it is only
+        # when it is exactly a UUID, so one with a line break after it goes through the sanitizer.
+        sid = "0f0f0f0f-1111-4222-8333-444444444444"
+        f = finding("files", "alert", "k", "t", where="~/www.example.com/notes.md, line 2", session=sid + "\n")
+        self.assertEqual(f.where, "~/www[.]example[.]com/notes.md, line 2")
+        self.assertEqual(f.session, "[hidden long code]")
 
     def test_web_paths_and_the_shared_folder_are_left_alone(self):
         web, shared = joined("https://example.com", home_dir("home", "docs")), home_dir("Users", "Shared")

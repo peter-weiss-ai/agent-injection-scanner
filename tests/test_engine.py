@@ -8,7 +8,7 @@ from injscan.engine import is_reported, neutralise, scan_text
 from injscan.rules import HIDDEN_TEXT_ID, RULES
 from injscan.text import anchor_fold
 
-from support import attack, attacks, near_misses
+from support import attack, attacks, joined, near_misses
 
 
 def tags(text):
@@ -104,6 +104,18 @@ class Views(unittest.TestCase):
                 snip = scan_text(text).first_snippet()
                 self.assertEqual(scan_text(snip).hits, [])
                 self.assertNotIn(head, snip)
+
+    def test_a_token_cut_at_either_edge_of_a_snippet_is_dropped(self):
+        # Cut in half, a long token is too short for the secret mask, so the cut part is left out.
+        token = joined("3f9a0c7d2b8e", "4f1a6c5d9e0b", "7a2f4c8d1e3b5a7c")
+        sample = attack("conceal-from-user")
+        for pad in range(0, 60, 3):
+            with self.subTest(pad=pad):
+                text = token + " " + "x" * pad + " " + sample + " " + "y" * pad + " " + token
+                snip = scan_text(text).first_snippet()
+                self.assertIn("[match: ", snip)
+                for i in range(0, len(token) - 6):
+                    self.assertNotIn(token[i:i + 6], snip)
 
     def test_neutralise_handles_disguised_matches(self):
         disguised = attack("conceal-from-user").replace("e", "\u0435")
